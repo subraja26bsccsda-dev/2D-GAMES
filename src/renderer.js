@@ -13,12 +13,12 @@
       this._drawFloor(ctx, elapsed);
 
       for (const platform of scene.platforms) {
-        if (platform.enabled !== false && !platform.destroyed) {
+        if (this._shouldDrawGeometry(platform)) {
           this._drawPlatform(ctx, platform);
         }
       }
       for (const geometry of scene.stageGeometry || []) {
-        if (geometry.enabled !== false && !geometry.destroyed) {
+        if (this._shouldDrawGeometry(geometry)) {
           this._drawPlatform(ctx, geometry);
         }
       }
@@ -26,12 +26,12 @@
         this._drawSwitch(ctx, switchObject, elapsed);
       }
       for (const obstacle of scene.obstacles) {
-        if (obstacle.enabled !== false && !obstacle.destroyed) {
+        if (this._shouldDrawGeometry(obstacle)) {
           this._drawObstacle(ctx, obstacle);
         }
       }
       for (const wall of scene.walls || []) {
-        if (wall.enabled !== false && !wall.destroyed) {
+        if (this._shouldDrawGeometry(wall)) {
           this._drawWall(ctx, wall);
         }
       }
@@ -42,6 +42,13 @@
       if (paused) {
         this._drawPauseOverlay(ctx);
       }
+    }
+
+    _shouldDrawGeometry(geometry) {
+      return !geometry.destroyed && (
+        geometry.enabled !== false ||
+        (geometry.renderOpacity !== undefined && geometry.renderOpacity > 0)
+      );
     }
 
     _drawBackground(ctx, elapsed) {
@@ -134,10 +141,21 @@
         platform.type === 'moving' ? '#76a8ff' : CONFIG.THEME.primaryCyan
       );
       ctx.save();
+      ctx.globalAlpha = platform.renderOpacity === undefined ? 1 : platform.renderOpacity;
+      const centerX = platform.x + platform.width / 2;
+      const centerY = platform.y + platform.height / 2;
+      ctx.translate(centerX, centerY);
+      ctx.rotate(platform.rotation || 0);
+      ctx.translate(-centerX, -centerY);
+      if (platform.transformFlash > 0) {
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur = 28 * (platform.transformFlash / 0.55);
+      }
       ctx.shadowColor = accent;
-      ctx.shadowBlur = platform.type === 'disappearing' && platform.disappearTimer !== null
-        ? 5
-        : 14;
+      ctx.shadowBlur = Math.max(
+        ctx.shadowBlur,
+        platform.type === 'disappearing' && platform.disappearTimer !== null ? 5 : 14
+      );
       ctx.fillStyle = '#111d31';
       ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
@@ -153,6 +171,14 @@
         for (let x = platform.x + 14; x < platform.x + platform.width - 8; x += 24) {
           ctx.fillRect(x, platform.y + 4, 8, 2);
         }
+      }
+      if (platform.transformFlash > 0) {
+        ctx.globalAlpha = platform.renderOpacity === undefined ? 1 : platform.renderOpacity;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.shadowColor = accent;
+        ctx.shadowBlur = 18 * (platform.transformFlash / 0.55);
+        ctx.strokeRect(platform.x - 2, platform.y - 2, platform.width + 4, platform.height + 4);
       }
       ctx.restore();
     }
@@ -193,6 +219,12 @@
     _drawObstacle(ctx, obstacle) {
       const accent = obstacle.color || '#ff5577';
       ctx.save();
+      ctx.globalAlpha = obstacle.renderOpacity === undefined ? 1 : obstacle.renderOpacity;
+      const centerX = obstacle.x + obstacle.width / 2;
+      const centerY = obstacle.y + obstacle.height / 2;
+      ctx.translate(centerX, centerY);
+      ctx.rotate(obstacle.rotation || 0);
+      ctx.translate(-centerX, -centerY);
       ctx.shadowColor = accent;
       ctx.shadowBlur = 12;
       ctx.fillStyle = '#241526';
@@ -211,6 +243,12 @@
     _drawWall(ctx, wall) {
       const accent = wall.color || CONFIG.THEME.secondaryMagenta;
       ctx.save();
+      ctx.globalAlpha = wall.renderOpacity === undefined ? 1 : wall.renderOpacity;
+      const centerX = wall.x + wall.width / 2;
+      const centerY = wall.y + wall.height / 2;
+      ctx.translate(centerX, centerY);
+      ctx.rotate(wall.rotation || 0);
+      ctx.translate(-centerX, -centerY);
       ctx.shadowColor = accent;
       ctx.shadowBlur = 12;
       ctx.fillStyle = '#111d31';

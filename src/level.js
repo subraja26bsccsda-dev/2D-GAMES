@@ -15,13 +15,13 @@
       this.width = options.width;
       this.height = options.height;
       this.rotation = options.rotation || 0;
-      this.renderOpacity = this.enabled ? 1 : 0;
       this.transform = null;
       this.transformFlash = 0;
       this.color = options.color;
       this.enabled = options.enabled !== undefined
         ? options.enabled
         : this.type !== 'switch';
+      this.renderOpacity = this.enabled ? 1 : 0;
       this.destroyed = false;
       this.dx = 0;
       this.dy = 0;
@@ -102,7 +102,7 @@
         if (!controllingSwitch) {
           throw new Error(`Platform "${this.id}" references missing switch "${this.switchId}".`);
         }
-        this.enabled = controllingSwitch.activated;
+        this.switchActive = controllingSwitch.activated;
       }
 
       if (this.type === 'disappearing') {
@@ -166,9 +166,9 @@
       this.platforms = (platforms || []).map((platform) =>
         platform instanceof Platform ? platform : new Platform(platform)
       );
-      this.obstacles = obstacles || [];
-      this.walls = walls || [];
-      this.stageGeometry = stageGeometry || [];
+      this.obstacles = (obstacles || []).map((item) => ({ ...item }));
+      this.walls = (walls || []).map((item) => ({ ...item }));
+      this.stageGeometry = (stageGeometry || []).map((item) => ({ ...item }));
       for (const geometry of [...this.obstacles, ...this.walls, ...this.stageGeometry]) {
         geometry.rotation = geometry.rotation || 0;
         geometry.renderOpacity = geometry.enabled === false ? 0 : 1;
@@ -186,6 +186,13 @@
     update(dt, players) {
       for (const platform of this.platforms) {
         platform.update(dt, this.switches);
+        if (
+          platform.type === 'switch' &&
+          platform.enabled !== platform.switchActive &&
+          !platform.transform
+        ) {
+          this._queueTransformation(platform, { enabled: platform.switchActive }, 0.8);
+        }
       }
       for (const object of [
         ...this.platforms,
@@ -279,16 +286,18 @@
         width: object.width,
         height: object.height,
         rotation: object.rotation || 0,
-        enabled: object.enabled !== false,
-        destroyed: Boolean(object.destroyed),
         opacity: object.renderOpacity === undefined
           ? object.enabled === false ? 0 : 1
           : object.renderOpacity,
       };
       const target = { ...current, ...transform };
-      target.opacity = target.enabled === false || target.destroyed
+      const targetEnabled = transform.enabled === undefined
+        ? object.enabled !== false
+        : transform.enabled;
+      const targetDestroyed = Boolean(transform.destroyed);
+      target.opacity = !targetEnabled || targetDestroyed
         ? 0
-        : target.opacity === 0 ? 1 : target.opacity;
+        : transform.opacity === undefined ? 1 : transform.opacity;
 
       object.transform = {
         from: current,
@@ -298,7 +307,7 @@
       };
       object.transformFlash = 0.55;
 
-      if (target.enabled === false || target.destroyed) {
+      if (!targetEnabled || targetDestroyed) {
         if (typeof object.disable === 'function') {
           object.disable();
         } else {
@@ -307,11 +316,20 @@
       } else if (object.enabled === false) {
         object._pendingEnable = true;
       }
-      object._transitionTargetEnabled = target.enabled !== false;
-      object._transitionTargetDestroyed = Boolean(target.destroyed);
-      if (target.destroyed) {
+      object._transitionTargetEnabled = targetEnabled;
+      object._transitionTargetDestroyed = targetDestroyed;
+      if (targetDestroyed) {
         object._destroyAfterTransform = true;
       }
+    }
+
+    _getSolidGeometry() {
+      return [
+        ...this.platforms,
+        ...this.obstacles,
+        ...this.walls,
+        ...this.stageGeometry,
+      ];
     }
 
     _updateTransformation(object, dt, players) {
@@ -320,6 +338,8 @@
         return;
       }
 
+      const previousX = object.x;
+      const previousY = object.y;
       const transition = object.transform;
       const nextElapsed = Math.min(transition.duration, transition.elapsed + dt);
       const linear = nextElapsed / transition.duration;
@@ -334,8 +354,15 @@
       const candidateWouldTrap = targetIsEnabled && players.some((player) =>
         player && this._intersects(candidate, player)
       );
+      const candidateWouldOverlap = targetIsEnabled &&
+        this._getSolidGeometry().some((solid) =>
+          solid !== object &&
+          solid.enabled !== false &&
+          !solid.destroyed &&
+          this._intersects(candidate, this._collisionBounds(solid))
+        );
 
-      if (!candidateWouldTrap) {
+      if (!candidateWouldTrap && !candidateWouldOverlap) {
         object.x = next.x;
         object.y = next.y;
         object.width = next.width;
@@ -347,6 +374,9 @@
           object.enabled = true;
         }
       }
+
+      object.dx = object.x - previousX;
+      object.dy = object.y - previousY;
 
       if (transition.elapsed >= transition.duration) {
         Object.assign(object, transition.to);
@@ -364,6 +394,8 @@
         object._destroyAfterTransform = false;
         object._transitionTargetEnabled = false;
         object._transitionTargetDestroyed = false;
+        object.dx = object.x - previousX;
+        object.dy = object.y - previousY;
       }
     }
 

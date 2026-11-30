@@ -23,7 +23,13 @@
         width: 66,
         height: 18,
         color: CONFIG.THEME.primaryCyan,
-        targets: [{ type: 'stage', id: 'cyan-rear-ledge', action: 'enable' }],
+        targets: [{
+          type: 'stage',
+          id: 'cyan-rear-ledge',
+          action: 'enable',
+          duration: 1.1,
+          transform: { x: 420, y: 520, rotation: -0.08 },
+        }],
       },
       {
         id: 'magenta-switch',
@@ -32,7 +38,13 @@
         width: 66,
         height: 18,
         color: CONFIG.THEME.secondaryMagenta,
-        targets: [{ type: 'wall', id: 'magenta-rear-wall', action: 'enable' }],
+        targets: [{
+          type: 'wall',
+          id: 'magenta-rear-wall',
+          action: 'enable',
+          duration: 0.8,
+          transform: { x: 640, y: 518, rotation: 0.035 },
+        }],
       },
     ],
     obstacles: [
@@ -42,8 +54,8 @@
     walls: [
       {
         id: 'magenta-rear-wall',
-        x: 640,
-        y: 520,
+        x: 666,
+        y: 518,
         width: 18,
         height: 73,
         color: CONFIG.THEME.secondaryMagenta,
@@ -53,8 +65,8 @@
     stageGeometry: [
       {
         id: 'cyan-rear-ledge',
-        x: 420,
-        y: 520,
+        x: 370,
+        y: 545,
         width: 95,
         height: 16,
         color: CONFIG.THEME.primaryCyan,
