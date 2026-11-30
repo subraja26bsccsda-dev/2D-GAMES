@@ -87,6 +87,7 @@
       this._drawAmbientNodes(ctx);
       this._drawHudFrame(ctx);
       this._drawTitleBlock(ctx);
+      this._drawControlsGuide(ctx);
       this._drawStartButton(ctx);
       this._drawFooterHints(ctx);
     }
@@ -264,6 +265,27 @@
       ctx.lineTo(centerX + 180, 352);
       ctx.stroke();
 
+      ctx.restore();
+    }
+
+    _drawControlsGuide(ctx) {
+      const { WIDTH, THEME } = CONFIG;
+      ctx.save();
+      ctx.fillStyle = 'rgba(8, 14, 28, 0.72)';
+      ctx.strokeStyle = THEME.panelBorder;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - 310, 374, 620, 66, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('MOVE: A / LEFT ARROW     MOVE: D / RIGHT ARROW', WIDTH / 2, 397);
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('JUMP: SPACE     PAUSE / RESUME: ESC', WIDTH / 2, 420);
       ctx.restore();
     }
 

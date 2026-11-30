@@ -52,6 +52,7 @@
       ];
       this.scene = { ...DEMO_SCENE, players: this.players };
       this.pressedKeys = new Set();
+      this.elapsed = 0;
       this.state = CONFIG.STATES.TITLE;
       this.lastTimestamp = 0;
       this.rafId = null;
@@ -88,16 +89,15 @@
       if (this.state === CONFIG.STATES.TITLE) {
         this.titleScreen.update(dt);
       } else if (this.state === CONFIG.STATES.READY) {
-        this.players[0].update(dt, {
-          left: this.pressedKeys.has('KeyA'),
-          right: this.pressedKeys.has('KeyD'),
-          jump: this.pressedKeys.has('KeyW') || this.pressedKeys.has('Space'),
-        });
-        this.players[1].update(dt, {
-          left: this.pressedKeys.has('ArrowLeft'),
-          right: this.pressedKeys.has('ArrowRight'),
-          jump: this.pressedKeys.has('ArrowUp'),
-        });
+        this.elapsed += dt;
+        const input = {
+          left: this.pressedKeys.has('KeyA') || this.pressedKeys.has('ArrowLeft'),
+          right: this.pressedKeys.has('KeyD') || this.pressedKeys.has('ArrowRight'),
+          jump: this.pressedKeys.has('Space'),
+        };
+        for (const player of this.players) {
+          player.update(dt, input);
+        }
       }
     }
 
@@ -110,7 +110,12 @@
       if (this.state === CONFIG.STATES.TITLE) {
         this.titleScreen.render(this.ctx);
       } else {
-        this.renderer.render(this.ctx, this.scene, performance.now() / 1000);
+        this.renderer.render(
+          this.ctx,
+          this.scene,
+          this.elapsed,
+          this.state === CONFIG.STATES.PAUSED
+        );
       }
     }
 
@@ -139,18 +144,38 @@
       });
 
       window.addEventListener('keydown', (event) => {
+        if (event.code === 'Escape') {
+          event.preventDefault();
+          if (event.repeat) {
+            return;
+          }
+          if (this.state === CONFIG.STATES.READY) {
+            this.pressedKeys.clear();
+            this.state = CONFIG.STATES.PAUSED;
+          } else if (this.state === CONFIG.STATES.PAUSED) {
+            this.state = CONFIG.STATES.READY;
+          }
+          return;
+        }
+
+        const controlKeys = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Space'];
+        if (event.repeat) {
+          if (controlKeys.includes(event.code)) {
+            event.preventDefault();
+          }
+          return;
+        }
+
         if (this.state === CONFIG.STATES.TITLE && (event.code === 'Enter' || event.code === 'Space')) {
           event.preventDefault();
+          this.pressedKeys.clear();
           this.state = CONFIG.STATES.READY;
           canvas.style.cursor = 'default';
-        } else if (this.state === CONFIG.STATES.READY && event.code === 'Escape') {
-          this.pressedKeys.clear();
-          this.state = CONFIG.STATES.TITLE;
-        } else if (this.state === CONFIG.STATES.READY && [
-          'KeyA', 'KeyD', 'KeyW', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp',
-        ].includes(event.code)) {
+        } else if (this.state === CONFIG.STATES.READY && controlKeys.includes(event.code)) {
           event.preventDefault();
           this.pressedKeys.add(event.code);
+        } else if (this.state === CONFIG.STATES.PAUSED && controlKeys.includes(event.code)) {
+          event.preventDefault();
         }
       });
 

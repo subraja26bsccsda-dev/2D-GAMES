@@ -8,7 +8,7 @@
    * Draws a game scene in the shared 1280x720 logical coordinate space.
    */
   class GameRenderer {
-    render(ctx, scene, elapsed) {
+    render(ctx, scene, elapsed, paused) {
       this._drawBackground(ctx, elapsed);
       this._drawFloor(ctx, elapsed);
 
@@ -25,6 +25,9 @@
         this._drawPlayer(ctx, player);
       }
       this._drawHud(ctx);
+      if (paused) {
+        this._drawPauseOverlay(ctx);
+      }
     }
 
     _drawBackground(ctx, elapsed) {
@@ -263,7 +266,29 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('CYAN: A / D + W OR SPACE     MAGENTA: LEFT / RIGHT + UP', WIDTH / 2, 690);
+      ctx.fillText('MOVE: A / LEFT ARROW, D / RIGHT ARROW     JUMP: SPACE     PAUSE: ESC', WIDTH / 2, 690);
+      ctx.restore();
+    }
+
+    _drawPauseOverlay(ctx) {
+      const { WIDTH, HEIGHT, THEME } = CONFIG;
+      ctx.save();
+      ctx.fillStyle = 'rgba(3, 7, 17, 0.68)';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.fillStyle = THEME.panelBg;
+      ctx.strokeStyle = THEME.primaryCyan;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - 210, HEIGHT / 2 - 78, 420, 156, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '800 38px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('PAUSED', WIDTH / 2, HEIGHT / 2 - 10);
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('PRESS ESC TO RESUME', WIDTH / 2, HEIGHT / 2 + 34);
       ctx.restore();
     }
   }

@@ -17,6 +17,7 @@
     STATES: Object.freeze({
       TITLE: 'TITLE',
       READY: 'READY',
+      PAUSED: 'PAUSED',
     }),
     THEME: Object.freeze({
       bgTop: '#050814',
