@@ -62,10 +62,10 @@
       }
       const activePlatforms = (level.platforms || []).filter((platform) =>
         platform.enabled !== false && !platform.destroyed
-      );
+      ).map((platform) => this._withCollisionBounds(platform));
       const activeGeometry = (items) => (items || []).filter((item) =>
         item.enabled !== false && !item.destroyed
-      );
+      ).map((item) => this._withCollisionBounds(item));
       for (const group of [
         activePlatforms,
         activeGeometry(level.obstacles),
@@ -77,6 +77,20 @@
         }
       }
       return solids;
+    }
+
+    _withCollisionBounds(object) {
+      const bounds = SwitchRunner.LevelLayout.getCollisionBounds(object);
+      return {
+        ...bounds,
+        id: object.id,
+        source: object,
+        dx: object.dx || 0,
+        dy: object.dy || 0,
+        onPlayerLand: typeof object.onPlayerLand === 'function'
+          ? () => object.onPlayerLand()
+          : null,
+      };
     }
 
     _findSupport(body, solids) {

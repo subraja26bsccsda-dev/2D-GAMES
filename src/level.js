@@ -14,6 +14,10 @@
       this.y = options.y;
       this.width = options.width;
       this.height = options.height;
+      this.rotation = options.rotation || 0;
+      this.renderOpacity = this.enabled ? 1 : 0;
+      this.transform = null;
+      this.transformFlash = 0;
       this.color = options.color;
       this.enabled = options.enabled !== undefined
         ? options.enabled
@@ -165,6 +169,12 @@
       this.obstacles = obstacles || [];
       this.walls = walls || [];
       this.stageGeometry = stageGeometry || [];
+      for (const geometry of [...this.obstacles, ...this.walls, ...this.stageGeometry]) {
+        geometry.rotation = geometry.rotation || 0;
+        geometry.renderOpacity = geometry.enabled === false ? 0 : 1;
+        geometry.transform = null;
+        geometry.transformFlash = 0;
+      }
       this.switches = (switches || []).map((item) => ({
         ...item,
         activated: Boolean(item.activated),
@@ -173,9 +183,17 @@
       this.activationCount = this.switches.filter((item) => item.activated).length;
     }
 
-    update(dt) {
+    update(dt, players) {
       for (const platform of this.platforms) {
         platform.update(dt, this.switches);
+      }
+      for (const object of [
+        ...this.platforms,
+        ...this.obstacles,
+        ...this.walls,
+        ...this.stageGeometry,
+      ]) {
+        this._updateTransformation(object, dt, players || []);
       }
       for (const switchObject of this.switches) {
         if (switchObject.activationFlash > 0) {
@@ -191,7 +209,7 @@
      * @param {number} previousX
      * @returns {Array<object>}
      */
-    processSwitchCrossings(player, previousX) {
+    processSwitchCrossings(player, previousX, players) {
       const activated = [];
       for (const switchObject of this.switches) {
         if (switchObject.activated || switchObject.enabled === false) {
@@ -211,14 +229,14 @@
           switchObject.activated = true;
           switchObject.activationFlash = 0.6;
           this.activationCount += 1;
-          this._applySwitchTargets(switchObject.targets);
+          this._applySwitchTargets(switchObject.targets, players || [player]);
           activated.push(switchObject);
         }
       }
       return activated;
     }
 
-    _applySwitchTargets(targets) {
+    _applySwitchTargets(targets, players) {
       const groups = {
         platform: this.platforms,
         obstacle: this.obstacles,
@@ -235,32 +253,160 @@
         if (!object) {
           throw new Error(`Switch target "${target.type}:${target.id}" was not found.`);
         }
+        const transform = { ...(target.transform || {}) };
         const action = target.action || 'toggle';
         if (action === 'enable') {
-          if (typeof object.enable === 'function') {
-            object.enable();
-          } else {
-            object.enabled = true;
-          }
+          transform.enabled = true;
         } else if (action === 'disable') {
-          if (typeof object.disable === 'function') {
-            object.disable();
-          } else {
-            object.enabled = false;
-          }
+          transform.enabled = false;
         } else if (action === 'toggle') {
-          object.enabled = object.enabled === false;
+          transform.enabled = object.enabled === false;
         } else if (action === 'destroy') {
-          if (typeof object.destroy === 'function') {
-            object.destroy();
-          } else {
-            object.destroyed = true;
-            object.enabled = false;
-          }
-        } else {
+          transform.destroyed = true;
+          transform.enabled = false;
+        } else if (!target.transform) {
           throw new Error(`Unknown switch target action "${action}".`);
         }
+        this._queueTransformation(object, transform, target.duration || 0.9);
+        object.pendingTransformationPlayers = players;
       }
+    }
+
+    _queueTransformation(object, transform, duration) {
+      const current = {
+        x: object.x,
+        y: object.y,
+        width: object.width,
+        height: object.height,
+        rotation: object.rotation || 0,
+        enabled: object.enabled !== false,
+        destroyed: Boolean(object.destroyed),
+        opacity: object.renderOpacity === undefined
+          ? object.enabled === false ? 0 : 1
+          : object.renderOpacity,
+      };
+      const target = { ...current, ...transform };
+      target.opacity = target.enabled === false || target.destroyed
+        ? 0
+        : target.opacity === 0 ? 1 : target.opacity;
+
+      object.transform = {
+        from: current,
+        to: target,
+        elapsed: 0,
+        duration: Math.max(0.01, duration),
+      };
+      object.transformFlash = 0.55;
+
+      if (target.enabled === false || target.destroyed) {
+        if (typeof object.disable === 'function') {
+          object.disable();
+        } else {
+          object.enabled = false;
+        }
+      } else if (object.enabled === false) {
+        object._pendingEnable = true;
+      }
+      object._transitionTargetEnabled = target.enabled !== false;
+      object._transitionTargetDestroyed = Boolean(target.destroyed);
+      if (target.destroyed) {
+        object._destroyAfterTransform = true;
+      }
+    }
+
+    _updateTransformation(object, dt, players) {
+      object.transformFlash = Math.max(0, (object.transformFlash || 0) - dt);
+      if (!object.transform) {
+        return;
+      }
+
+      const transition = object.transform;
+      const nextElapsed = Math.min(transition.duration, transition.elapsed + dt);
+      const linear = nextElapsed / transition.duration;
+      const progress = linear * linear * (3 - 2 * linear);
+      const next = {};
+      for (const key of ['x', 'y', 'width', 'height', 'rotation', 'opacity']) {
+        next[key] = transition.from[key] + (transition.to[key] - transition.from[key]) * progress;
+      }
+      const candidate = this._collisionBounds({ ...object, ...next });
+      const targetIsEnabled = object._transitionTargetEnabled &&
+        !object._transitionTargetDestroyed;
+      const candidateWouldTrap = targetIsEnabled && players.some((player) =>
+        player && this._intersects(candidate, player)
+      );
+
+      if (!candidateWouldTrap) {
+        object.x = next.x;
+        object.y = next.y;
+        object.width = next.width;
+        object.height = next.height;
+        object.rotation = next.rotation;
+        object.renderOpacity = next.opacity;
+        transition.elapsed = nextElapsed;
+        if (targetIsEnabled) {
+          object.enabled = true;
+        }
+      }
+
+      if (transition.elapsed >= transition.duration) {
+        Object.assign(object, transition.to);
+        object.renderOpacity = transition.to.opacity;
+        object.enabled = targetIsEnabled;
+        object.destroyed = this._transitionTargetDestroyed;
+        if (object._destroyAfterTransform && typeof object.destroy === 'function') {
+          object.destroy();
+        } else if (object._destroyAfterTransform) {
+          object.destroyed = true;
+          object.enabled = false;
+        }
+        object.transform = null;
+        object._pendingEnable = false;
+        object._destroyAfterTransform = false;
+        object._transitionTargetEnabled = false;
+        object._transitionTargetDestroyed = false;
+      }
+    }
+
+    _collisionBounds(object) {
+      const rotation = object.rotation || 0;
+      const width = Math.abs(Math.cos(rotation)) * object.width +
+        Math.abs(Math.sin(rotation)) * object.height;
+      const height = Math.abs(Math.sin(rotation)) * object.width +
+        Math.abs(Math.cos(rotation)) * object.height;
+      const centerX = object.x + object.width / 2;
+      const centerY = object.y + object.height / 2;
+      return {
+        x: centerX - width / 2,
+        y: centerY - height / 2,
+        width,
+        height,
+      };
+    }
+
+    _intersects(a, b) {
+      return (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+      );
+    }
+
+    static getCollisionBounds(object) {
+      const rotation = object.rotation || 0;
+      const width = Math.abs(Math.cos(rotation)) * object.width +
+        Math.abs(Math.sin(rotation)) * object.height;
+      const height = Math.abs(Math.sin(rotation)) * object.width +
+        Math.abs(Math.cos(rotation)) * object.height;
+      const centerX = object.x + object.width / 2;
+      const centerY = object.y + object.height / 2;
+      return {
+        ...object,
+        x: centerX - width / 2,
+        y: centerY - height / 2,
+        width,
+        height,
+      };
     }
   }
 

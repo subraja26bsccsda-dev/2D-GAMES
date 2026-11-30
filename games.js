@@ -174,7 +174,7 @@
         this.titleScreen.update(dt);
       } else if (this.state === CONFIG.STATES.READY) {
         this.elapsed += dt;
-        this.level.update(dt);
+        this.level.update(dt, this.players);
         const input = {
           left: this.pressedKeys.has('KeyA') || this.pressedKeys.has('ArrowLeft'),
           right: this.pressedKeys.has('KeyD') || this.pressedKeys.has('ArrowRight'),
@@ -183,7 +183,11 @@
         for (const player of this.players) {
           const previousX = player.x;
           player.update(dt, input, this.collisionSystem, this.scene);
-          const activatedSwitches = this.level.processSwitchCrossings(player, previousX);
+          const activatedSwitches = this.level.processSwitchCrossings(
+            player,
+            previousX,
+            this.players
+          );
           for (const switchObject of activatedSwitches) {
             this._playSwitchSound();
           }
