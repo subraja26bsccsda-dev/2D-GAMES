@@ -156,7 +156,7 @@
    * Owns level geometry, switch triggers, and per-frame platform updates.
    */
   class LevelLayout {
-    constructor({ id, floor, platforms, obstacles, walls, switches }) {
+    constructor({ id, floor, platforms, obstacles, walls, stageGeometry, switches }) {
       this.id = id;
       this.floor = floor;
       this.platforms = (platforms || []).map((platform) =>
@@ -164,20 +164,101 @@
       );
       this.obstacles = obstacles || [];
       this.walls = walls || [];
-      this.switches = (switches || []).map((item) => ({ ...item, activated: Boolean(item.activated) }));
+      this.stageGeometry = stageGeometry || [];
+      this.switches = (switches || []).map((item) => ({
+        ...item,
+        activated: Boolean(item.activated),
+        targets: item.targets || [],
+      }));
+      this.activationCount = this.switches.filter((item) => item.activated).length;
     }
 
     update(dt) {
       for (const platform of this.platforms) {
         platform.update(dt, this.switches);
       }
+      for (const switchObject of this.switches) {
+        if (switchObject.activationFlash > 0) {
+          switchObject.activationFlash = Math.max(0, switchObject.activationFlash - dt);
+        }
+      }
     }
 
-    activateSwitches(touchedSwitches) {
-      for (const touched of touchedSwitches) {
-        const levelSwitch = this.switches.find((item) => item.id === touched.id);
-        if (levelSwitch) {
-          levelSwitch.activated = true;
+    /**
+     * Activates switches only when a player crosses the trigger's center line.
+     * A switch is one-shot by default and cannot activate again after crossing.
+     * @param {object} player
+     * @param {number} previousX
+     * @returns {Array<object>}
+     */
+    processSwitchCrossings(player, previousX) {
+      const activated = [];
+      for (const switchObject of this.switches) {
+        if (switchObject.activated || switchObject.enabled === false) {
+          continue;
+        }
+
+        const triggerX = switchObject.x + switchObject.width / 2;
+        const previousCenter = previousX + player.width / 2;
+        const currentCenter = player.x + player.width / 2;
+        const crossedRight = previousCenter <= triggerX && currentCenter > triggerX;
+        const crossedLeft = previousCenter >= triggerX && currentCenter < triggerX;
+        const intersectsVertically =
+          player.y < switchObject.y + switchObject.height &&
+          player.y + player.height > switchObject.y;
+
+        if ((crossedRight || crossedLeft) && intersectsVertically) {
+          switchObject.activated = true;
+          switchObject.activationFlash = 0.6;
+          this.activationCount += 1;
+          this._applySwitchTargets(switchObject.targets);
+          activated.push(switchObject);
+        }
+      }
+      return activated;
+    }
+
+    _applySwitchTargets(targets) {
+      const groups = {
+        platform: this.platforms,
+        obstacle: this.obstacles,
+        wall: this.walls,
+        stage: this.stageGeometry,
+      };
+
+      for (const target of targets) {
+        const objects = groups[target.type];
+        if (!objects) {
+          throw new Error(`Unknown switch target type "${target.type}".`);
+        }
+        const object = objects.find((item) => item.id === target.id);
+        if (!object) {
+          throw new Error(`Switch target "${target.type}:${target.id}" was not found.`);
+        }
+        const action = target.action || 'toggle';
+        if (action === 'enable') {
+          if (typeof object.enable === 'function') {
+            object.enable();
+          } else {
+            object.enabled = true;
+          }
+        } else if (action === 'disable') {
+          if (typeof object.disable === 'function') {
+            object.disable();
+          } else {
+            object.enabled = false;
+          }
+        } else if (action === 'toggle') {
+          object.enabled = object.enabled === false;
+        } else if (action === 'destroy') {
+          if (typeof object.destroy === 'function') {
+            object.destroy();
+          } else {
+            object.destroyed = true;
+            object.enabled = false;
+          }
+        } else {
+          throw new Error(`Unknown switch target action "${action}".`);
         }
       }
     }

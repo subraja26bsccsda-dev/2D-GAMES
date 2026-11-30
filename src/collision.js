@@ -63,7 +63,15 @@
       const activePlatforms = (level.platforms || []).filter((platform) =>
         platform.enabled !== false && !platform.destroyed
       );
-      for (const group of [activePlatforms, level.obstacles, level.walls]) {
+      const activeGeometry = (items) => (items || []).filter((item) =>
+        item.enabled !== false && !item.destroyed
+      );
+      for (const group of [
+        activePlatforms,
+        activeGeometry(level.obstacles),
+        activeGeometry(level.walls),
+        activeGeometry(level.stageGeometry),
+      ]) {
         if (group) {
           solids.push(...group);
         }

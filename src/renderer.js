@@ -17,16 +17,28 @@
           this._drawPlatform(ctx, platform);
         }
       }
+      for (const geometry of scene.stageGeometry || []) {
+        if (geometry.enabled !== false && !geometry.destroyed) {
+          this._drawPlatform(ctx, geometry);
+        }
+      }
       for (const switchObject of scene.switches) {
         this._drawSwitch(ctx, switchObject, elapsed);
       }
       for (const obstacle of scene.obstacles) {
-        this._drawObstacle(ctx, obstacle);
+        if (obstacle.enabled !== false && !obstacle.destroyed) {
+          this._drawObstacle(ctx, obstacle);
+        }
+      }
+      for (const wall of scene.walls || []) {
+        if (wall.enabled !== false && !wall.destroyed) {
+          this._drawWall(ctx, wall);
+        }
       }
       for (const player of scene.players) {
         this._drawPlayer(ctx, player);
       }
-      this._drawHud(ctx);
+      this._drawHud(ctx, scene);
       if (paused) {
         this._drawPauseOverlay(ctx);
       }
@@ -162,6 +174,19 @@
       ctx.stroke();
       ctx.fillStyle = accent;
       ctx.fillRect(switchObject.x + 8, switchObject.y + switchObject.height / 2 - 2, switchObject.width - 16, 4);
+      if (switchObject.activationFlash > 0) {
+        ctx.globalAlpha = switchObject.activationFlash / 0.6;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(
+          switchObject.x - 8,
+          switchObject.y - 7,
+          switchObject.width + 16,
+          switchObject.height + 14,
+          8
+        );
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -180,6 +205,19 @@
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawWall(ctx, wall) {
+      const accent = wall.color || CONFIG.THEME.secondaryMagenta;
+      ctx.save();
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = '#111d31';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.fillRect(wall.x, wall.y, wall.width, wall.height);
+      ctx.strokeRect(wall.x, wall.y, wall.width, wall.height);
       ctx.restore();
     }
 
@@ -278,7 +316,7 @@
       ctx.restore();
     }
 
-    _drawHud(ctx) {
+    _drawHud(ctx, scene) {
       const { WIDTH, THEME } = CONFIG;
       ctx.save();
       ctx.fillStyle = 'rgba(5, 10, 22, 0.78)';
@@ -296,6 +334,10 @@
       ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText('ESC  //  RETURN TO TITLE', WIDTH - 32, 48);
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.textAlign = 'right';
+      ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`SWITCHES // ${scene.activationCount || 0}`, WIDTH - 32, 82);
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';

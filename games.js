@@ -16,12 +16,50 @@
     id: 'neon-run',
     floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
     switches: [
-      { id: 'cyan-switch', x: 530, y: 570, width: 66, height: 18, color: CONFIG.THEME.primaryCyan },
-      { id: 'magenta-switch', x: 685, y: 570, width: 66, height: 18, color: CONFIG.THEME.secondaryMagenta },
+      {
+        id: 'cyan-switch',
+        x: 530,
+        y: 570,
+        width: 66,
+        height: 18,
+        color: CONFIG.THEME.primaryCyan,
+        targets: [{ type: 'stage', id: 'cyan-rear-ledge', action: 'enable' }],
+      },
+      {
+        id: 'magenta-switch',
+        x: 685,
+        y: 570,
+        width: 66,
+        height: 18,
+        color: CONFIG.THEME.secondaryMagenta,
+        targets: [{ type: 'wall', id: 'magenta-rear-wall', action: 'enable' }],
+      },
     ],
     obstacles: [
       Object.freeze({ x: 850, y: 522, width: 48, height: 70, color: '#ff5577' }),
       Object.freeze({ x: 1090, y: 485, width: 56, height: 82, color: '#ffb347' }),
+    ],
+    walls: [
+      {
+        id: 'magenta-rear-wall',
+        x: 640,
+        y: 520,
+        width: 18,
+        height: 73,
+        color: CONFIG.THEME.secondaryMagenta,
+        enabled: false,
+      },
+    ],
+    stageGeometry: [
+      {
+        id: 'cyan-rear-ledge',
+        x: 420,
+        y: 520,
+        width: 95,
+        height: 16,
+        color: CONFIG.THEME.primaryCyan,
+        enabled: false,
+      },
     ],
     platforms: [
       { id: 'static-ledge', x: 410, y: 474, width: 150, height: 18, color: CONFIG.THEME.primaryCyan },
@@ -29,12 +67,12 @@
         id: 'moving-lift',
         type: 'moving',
         x: 600,
-        y: 500,
+        y: 450,
         width: 130,
         height: 16,
         color: '#76a8ff',
         speed: 80,
-        path: [{ x: 600, y: 500 }, { x: 740, y: 450 }],
+        path: [{ x: 600, y: 450 }, { x: 740, y: 400 }],
       },
       {
         id: 'vanishing-ledge',
@@ -98,6 +136,7 @@
       this.scene.players = this.players;
       this.pressedKeys = new Set();
       this.elapsed = 0;
+      this.audioContext = null;
       this.state = CONFIG.STATES.TITLE;
       this.lastTimestamp = 0;
       this.rafId = null;
@@ -142,8 +181,12 @@
           jump: this.pressedKeys.has('Space'),
         };
         for (const player of this.players) {
+          const previousX = player.x;
           player.update(dt, input, this.collisionSystem, this.scene);
-          this.level.activateSwitches(player.touchingSwitches);
+          const activatedSwitches = this.level.processSwitchCrossings(player, previousX);
+          for (const switchObject of activatedSwitches) {
+            this._playSwitchSound();
+          }
         }
       }
     }
@@ -183,6 +226,7 @@
         if (this.state !== CONFIG.STATES.TITLE) {
           return;
         }
+        this._initializeAudio();
         const point = this.canvasManager.toLogicalCoords(event.clientX, event.clientY);
         if (this.titleScreen.isPointInStartButton(point)) {
           this.state = CONFIG.STATES.READY;
@@ -191,6 +235,9 @@
       });
 
       window.addEventListener('keydown', (event) => {
+        if (!event.repeat) {
+          this._initializeAudio();
+        }
         if (event.code === 'Escape') {
           event.preventDefault();
           if (event.repeat) {
@@ -233,6 +280,32 @@
       window.addEventListener('blur', () => {
         this.pressedKeys.clear();
       });
+    }
+
+    _initializeAudio() {
+      if (!this.audioContext && window.AudioContext) {
+        this.audioContext = new window.AudioContext();
+        this.audioContext.resume();
+      }
+    }
+
+    _playSwitchSound() {
+      if (!this.audioContext) {
+        return;
+      }
+      const oscillator = this.audioContext.createOscillator();
+      const gain = this.audioContext.createGain();
+      const now = this.audioContext.currentTime;
+      oscillator.type = 'triangle';
+      oscillator.frequency.setValueAtTime(660, now);
+      oscillator.frequency.exponentialRampToValueAtTime(990, now + 0.09);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      oscillator.connect(gain);
+      gain.connect(this.audioContext.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.19);
     }
   }
 
