@@ -34,8 +34,10 @@
      * Advances movement and animation state using directional input.
      * @param {number} dt
      * @param {{ left: boolean, right: boolean, jump: boolean }} input
+     * @param {CollisionSystem} collisionSystem
+     * @param {object} level
      */
-    update(dt, input) {
+    update(dt, input, collisionSystem, level) {
       const direction = Number(input.right) - Number(input.left);
       if (direction !== 0) {
         this.facing = direction;
@@ -50,22 +52,6 @@
         Math.min(maxVelocityChange, velocityChange)
       );
 
-      const maxX = CONFIG.WIDTH - this.width;
-      const nextX = this.x + this.velocity.x * dt;
-      if (nextX <= 0) {
-        this.x = 0;
-        if (this.velocity.x < 0) {
-          this.velocity.x = 0;
-        }
-      } else if (nextX >= maxX) {
-        this.x = maxX;
-        if (this.velocity.x > 0) {
-          this.velocity.x = 0;
-        }
-      } else {
-        this.x = nextX;
-      }
-
       const jumpPressed = input.jump && !this.jumpHeld;
       this.jumpHeld = input.jump;
       if (jumpPressed && this.isGrounded) {
@@ -76,16 +62,9 @@
       this.landingEffect = Math.max(0, this.landingEffect - dt);
       if (!this.isGrounded) {
         this.velocity.y += this.gravity * dt;
-        this.y += this.velocity.y * dt;
-        const groundPosition = this.groundY - this.height;
-        if (this.velocity.y >= 0 && this.y >= groundPosition) {
-          this.y = groundPosition;
-          this.velocity.y = 0;
-          this.isGrounded = true;
-          this.landingEffect = this.landingEffectDuration;
-        }
       }
 
+      collisionSystem.move(this, dt, level);
       this.state = this.isGrounded
         ? Math.abs(this.velocity.x) > 5 ? 'running' : 'idle'
         : 'jumping';

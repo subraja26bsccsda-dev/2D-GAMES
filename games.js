@@ -2,9 +2,17 @@
   'use strict';
 
   const SwitchRunner = window.SwitchRunner || {};
-  const { CONFIG, CanvasManager, TitleScreen, GameRenderer, Player } = SwitchRunner;
+  const {
+    CONFIG,
+    CanvasManager,
+    TitleScreen,
+    GameRenderer,
+    Player,
+    CollisionSystem,
+  } = SwitchRunner;
 
   const DEMO_SCENE = Object.freeze({
+    floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
     switches: Object.freeze([
       Object.freeze({ x: 530, y: 570, width: 66, height: 18, color: CONFIG.THEME.primaryCyan }),
       Object.freeze({ x: 685, y: 570, width: 66, height: 18, color: CONFIG.THEME.secondaryMagenta }),
@@ -32,6 +40,7 @@
       this.ctx = this.canvasManager.ctx;
       this.titleScreen = new TitleScreen();
       this.renderer = new GameRenderer();
+      this.collisionSystem = new CollisionSystem();
       this.players = [
         new Player({
           x: 222,
@@ -96,7 +105,7 @@
           jump: this.pressedKeys.has('Space'),
         };
         for (const player of this.players) {
-          player.update(dt, input);
+          player.update(dt, input, this.collisionSystem, this.scene);
         }
       }
     }
