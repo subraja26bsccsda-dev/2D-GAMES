@@ -2,13 +2,9 @@
   'use strict';
 
   const SwitchRunner = window.SwitchRunner || {};
-  const { CONFIG, CanvasManager, TitleScreen, GameRenderer } = SwitchRunner;
+  const { CONFIG, CanvasManager, TitleScreen, GameRenderer, Player } = SwitchRunner;
 
   const DEMO_SCENE = Object.freeze({
-    players: Object.freeze([
-      Object.freeze({ x: 222, y: 505, width: 48, height: 88, color: CONFIG.THEME.primaryCyan }),
-      Object.freeze({ x: 298, y: 520, width: 42, height: 73, color: CONFIG.THEME.secondaryMagenta }),
-    ]),
     switches: Object.freeze([
       Object.freeze({ x: 530, y: 570, width: 66, height: 18, color: CONFIG.THEME.primaryCyan }),
       Object.freeze({ x: 685, y: 570, width: 66, height: 18, color: CONFIG.THEME.secondaryMagenta }),
@@ -36,6 +32,26 @@
       this.ctx = this.canvasManager.ctx;
       this.titleScreen = new TitleScreen();
       this.renderer = new GameRenderer();
+      this.players = [
+        new Player({
+          x: 222,
+          groundY: 593,
+          width: 48,
+          height: 88,
+          speed: 300,
+          color: CONFIG.THEME.primaryCyan,
+        }),
+        new Player({
+          x: 298,
+          groundY: 593,
+          width: 42,
+          height: 73,
+          speed: 280,
+          color: CONFIG.THEME.secondaryMagenta,
+        }),
+      ];
+      this.scene = { ...DEMO_SCENE, players: this.players };
+      this.pressedKeys = new Set();
       this.state = CONFIG.STATES.TITLE;
       this.lastTimestamp = 0;
       this.rafId = null;
@@ -71,6 +87,17 @@
     update(dt) {
       if (this.state === CONFIG.STATES.TITLE) {
         this.titleScreen.update(dt);
+      } else if (this.state === CONFIG.STATES.READY) {
+        this.players[0].update(dt, {
+          left: this.pressedKeys.has('KeyA'),
+          right: this.pressedKeys.has('KeyD'),
+          jump: this.pressedKeys.has('KeyW') || this.pressedKeys.has('Space'),
+        });
+        this.players[1].update(dt, {
+          left: this.pressedKeys.has('ArrowLeft'),
+          right: this.pressedKeys.has('ArrowRight'),
+          jump: this.pressedKeys.has('ArrowUp'),
+        });
       }
     }
 
@@ -83,7 +110,7 @@
       if (this.state === CONFIG.STATES.TITLE) {
         this.titleScreen.render(this.ctx);
       } else {
-        this.renderer.render(this.ctx, DEMO_SCENE, performance.now() / 1000);
+        this.renderer.render(this.ctx, this.scene, performance.now() / 1000);
       }
     }
 
@@ -117,8 +144,22 @@
           this.state = CONFIG.STATES.READY;
           canvas.style.cursor = 'default';
         } else if (this.state === CONFIG.STATES.READY && event.code === 'Escape') {
+          this.pressedKeys.clear();
           this.state = CONFIG.STATES.TITLE;
+        } else if (this.state === CONFIG.STATES.READY && [
+          'KeyA', 'KeyD', 'KeyW', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp',
+        ].includes(event.code)) {
+          event.preventDefault();
+          this.pressedKeys.add(event.code);
         }
+      });
+
+      window.addEventListener('keyup', (event) => {
+        this.pressedKeys.delete(event.code);
+      });
+
+      window.addEventListener('blur', () => {
+        this.pressedKeys.clear();
       });
     }
   }

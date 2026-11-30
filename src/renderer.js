@@ -166,24 +166,79 @@
 
     _drawPlayer(ctx, player) {
       const accent = player.color || CONFIG.THEME.primaryCyan;
+      const phase = player.animationTime || 0;
+      const running = player.state === 'running';
+      const jumping = player.state === 'jumping';
+      const bob = running ? Math.abs(Math.sin(phase * 12)) * 2 : Math.sin(phase * 3) * 1.5;
+      const legSwing = running ? Math.sin(phase * 12) * 5 : jumping ? 3 : 0;
+      const armSwing = running ? Math.sin(phase * 12) * 6 : jumping ? -5 : 0;
+
       ctx.save();
+      ctx.globalAlpha = jumping ? 0.42 : 0.72;
+      ctx.fillStyle = '#030711';
+      ctx.beginPath();
+      ctx.ellipse(
+        player.x + player.width / 2,
+        player.groundY + 2,
+        player.width * (jumping ? 0.4 : 0.58),
+        5,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.translate(player.x + player.width / 2, 0);
+      ctx.scale(player.facing || 1, 1);
+      ctx.translate(-(player.x + player.width / 2), 0);
+
+      const top = player.y + bob;
       ctx.shadowColor = accent;
-      ctx.shadowBlur = 15;
+      ctx.shadowBlur = 14;
       ctx.fillStyle = '#eaf5ff';
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(player.x, player.y, player.width, player.height, 12);
+      ctx.arc(player.x + player.width / 2, top + 14, 11, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.shadowBlur = 0;
+
       ctx.fillStyle = '#091323';
-      ctx.fillRect(player.x + 8, player.y + 17, player.width - 16, 13);
+      ctx.beginPath();
+      ctx.roundRect(player.x + player.width / 2 - 8, top + 11, 16, 7, 3);
+      ctx.fill();
       ctx.fillStyle = accent;
-      ctx.fillRect(player.x + 11, player.y + 21, player.width - 22, 4);
+      ctx.fillRect(player.x + player.width / 2 - 5, top + 13, 10, 2);
+
+      ctx.fillStyle = '#dcecff';
+      ctx.strokeStyle = accent;
+      ctx.beginPath();
+      ctx.roundRect(player.x + 7, top + 29, player.width - 14, player.height - 52, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.fillRect(player.x + 11, top + 43, player.width - 22, 4);
+
+      ctx.strokeStyle = '#dcecff';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(player.x + 8, top + 37);
+      ctx.lineTo(player.x + 4 + armSwing, top + (jumping ? 28 : 51));
+      ctx.moveTo(player.x + player.width - 8, top + 37);
+      ctx.lineTo(player.x + player.width - 4 - armSwing, top + (jumping ? 28 : 51));
+      ctx.stroke();
+
+      const legsY = top + player.height - 24;
       ctx.fillStyle = '#14243b';
-      ctx.fillRect(player.x + 8, player.y + player.height - 8, 10, 8);
-      ctx.fillRect(player.x + player.width - 18, player.y + player.height - 8, 10, 8);
+      ctx.beginPath();
+      ctx.roundRect(player.x + player.width / 2 - 12 + legSwing, legsY, 10, 19, 4);
+      ctx.roundRect(player.x + player.width / 2 + 2 - legSwing, legsY, 10, 19, 4);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(player.x + player.width / 2 - 12 + legSwing, top + player.height - 7, 10, 3);
+      ctx.fillRect(player.x + player.width / 2 + 2 - legSwing, top + player.height - 7, 10, 3);
       ctx.restore();
     }
 
@@ -205,6 +260,10 @@
       ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText('ESC  //  RETURN TO TITLE', WIDTH - 32, 48);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('CYAN: A / D + W OR SPACE     MAGENTA: LEFT / RIGHT + UP', WIDTH / 2, 690);
       ctx.restore();
     }
   }
