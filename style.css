@@ -40,13 +40,21 @@ body {
   /* Maintain 16:9 (1280x720) aspect ratio responsively within any viewport */
   width: min(100%, calc((100dvh - clamp(16px, 4vmin, 48px)) * 16 / 9));
   aspect-ratio: 16 / 9;
-  border: 1px solid var(--frame-border);
   border-radius: 6px;
   background-color: #050811;
   box-shadow:
     0 0 40px var(--frame-glow),
     0 20px 60px rgba(0, 0, 0, 0.75);
   overflow: hidden;
+}
+
+.canvas-frame::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--frame-border);
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
 }
 
 #game-canvas {

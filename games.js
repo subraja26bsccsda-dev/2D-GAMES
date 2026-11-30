@@ -2,7 +2,26 @@
   'use strict';
 
   const SwitchRunner = window.SwitchRunner || {};
-  const { CONFIG, CanvasManager, TitleScreen } = SwitchRunner;
+  const { CONFIG, CanvasManager, TitleScreen, GameRenderer } = SwitchRunner;
+
+  const DEMO_SCENE = Object.freeze({
+    players: Object.freeze([
+      Object.freeze({ x: 222, y: 505, width: 48, height: 88, color: CONFIG.THEME.primaryCyan }),
+      Object.freeze({ x: 298, y: 520, width: 42, height: 73, color: CONFIG.THEME.secondaryMagenta }),
+    ]),
+    switches: Object.freeze([
+      Object.freeze({ x: 530, y: 570, width: 66, height: 18, color: CONFIG.THEME.primaryCyan }),
+      Object.freeze({ x: 685, y: 570, width: 66, height: 18, color: CONFIG.THEME.secondaryMagenta }),
+    ]),
+    obstacles: Object.freeze([
+      Object.freeze({ x: 850, y: 522, width: 48, height: 70, color: '#ff5577' }),
+      Object.freeze({ x: 1090, y: 485, width: 56, height: 82, color: '#ffb347' }),
+    ]),
+    platforms: Object.freeze([
+      Object.freeze({ x: 410, y: 474, width: 150, height: 18, color: CONFIG.THEME.primaryCyan }),
+      Object.freeze({ x: 950, y: 440, width: 205, height: 18, color: CONFIG.THEME.secondaryMagenta }),
+    ]),
+  });
 
   /**
    * Main application controller for Switch Runner.
@@ -16,6 +35,7 @@
       this.canvasManager = new CanvasManager(canvasId);
       this.ctx = this.canvasManager.ctx;
       this.titleScreen = new TitleScreen();
+      this.renderer = new GameRenderer();
       this.state = CONFIG.STATES.TITLE;
       this.lastTimestamp = 0;
       this.rafId = null;
@@ -63,31 +83,8 @@
       if (this.state === CONFIG.STATES.TITLE) {
         this.titleScreen.render(this.ctx);
       } else {
-        this._renderReadyPlaceholder();
+        this.renderer.render(this.ctx, DEMO_SCENE, performance.now() / 1000);
       }
-    }
-
-    _renderReadyPlaceholder() {
-      const { WIDTH, HEIGHT, THEME } = CONFIG;
-      const ctx = this.ctx;
-
-      ctx.save();
-      ctx.fillStyle = THEME.bgTop;
-      ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-      ctx.strokeStyle = THEME.panelBorder;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(48, 48, WIDTH - 96, HEIGHT - 96);
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = THEME.primaryCyan;
-      ctx.font = '700 32px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('ARENA INITIALIZED', WIDTH / 2, HEIGHT / 2 - 20);
-
-      ctx.fillStyle = THEME.textMuted;
-      ctx.font = '500 18px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('Press ESC to return to Title Screen', WIDTH / 2, HEIGHT / 2 + 26);
-      ctx.restore();
     }
 
     _bindEvents() {

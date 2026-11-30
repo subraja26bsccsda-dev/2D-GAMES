@@ -1,0 +1,214 @@
+(() => {
+  'use strict';
+
+  const SwitchRunner = window.SwitchRunner || {};
+  const { CONFIG } = SwitchRunner;
+
+  /**
+   * Draws a game scene in the shared 1280x720 logical coordinate space.
+   */
+  class GameRenderer {
+    render(ctx, scene, elapsed) {
+      this._drawBackground(ctx, elapsed);
+      this._drawFloor(ctx, elapsed);
+
+      for (const platform of scene.platforms) {
+        this._drawPlatform(ctx, platform);
+      }
+      for (const switchObject of scene.switches) {
+        this._drawSwitch(ctx, switchObject, elapsed);
+      }
+      for (const obstacle of scene.obstacles) {
+        this._drawObstacle(ctx, obstacle);
+      }
+      for (const player of scene.players) {
+        this._drawPlayer(ctx, player);
+      }
+      this._drawHud(ctx);
+    }
+
+    _drawBackground(ctx, elapsed) {
+      const { WIDTH, HEIGHT, THEME } = CONFIG;
+      const background = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+      background.addColorStop(0, THEME.bgTop);
+      background.addColorStop(0.58, '#101a32');
+      background.addColorStop(1, '#070b18');
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      const horizonY = 410;
+      const glow = ctx.createRadialGradient(WIDTH / 2, horizonY, 8, WIDTH / 2, horizonY, 620);
+      glow.addColorStop(0, 'rgba(0, 240, 255, 0.19)');
+      glow.addColorStop(0.48, 'rgba(255, 46, 136, 0.07)');
+      glow.addColorStop(1, 'rgba(5, 8, 20, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      ctx.save();
+      for (let i = 0; i < 42; i += 1) {
+        const x = (i * 197 + 31) % WIDTH;
+        const y = 52 + ((i * 83) % 320);
+        const pulse = 0.35 + (Math.sin(elapsed * 1.5 + i) + 1) * 0.2;
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = i % 4 === 0 ? THEME.secondaryMagenta : THEME.primaryCyan;
+        ctx.fillRect(x, y, i % 5 === 0 ? 3 : 2, 2);
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(118, 157, 211, 0.12)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 8; i += 1) {
+        const x = 70 + i * 165;
+        const buildingHeight = 45 + ((i * 47) % 95);
+        ctx.fillStyle = 'rgba(7, 13, 29, 0.55)';
+        ctx.fillRect(x, horizonY - buildingHeight, 88, buildingHeight);
+        ctx.strokeRect(x, horizonY - buildingHeight, 88, buildingHeight);
+      }
+    }
+
+    _drawFloor(ctx, elapsed) {
+      const { WIDTH, HEIGHT, THEME } = CONFIG;
+      const horizonY = 438;
+      const floor = ctx.createLinearGradient(0, horizonY, 0, HEIGHT);
+      floor.addColorStop(0, 'rgba(12, 31, 54, 0.82)');
+      floor.addColorStop(1, '#080d1b');
+
+      ctx.fillStyle = floor;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(WIDTH, horizonY);
+      ctx.lineTo(WIDTH, HEIGHT);
+      ctx.lineTo(0, HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.save();
+      ctx.strokeStyle = THEME.gridLine;
+      ctx.lineWidth = 1;
+      for (let i = -8; i <= 8; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(WIDTH / 2 + i * 24, horizonY);
+        ctx.lineTo(WIDTH / 2 + i * 112, HEIGHT);
+        ctx.stroke();
+      }
+
+      const offset = (elapsed * 54) % 54;
+      for (let i = 0; i < 9; i += 1) {
+        const progress = (i + offset / 54) / 9;
+        const y = horizonY + progress * progress * (HEIGHT - horizonY);
+        ctx.globalAlpha = 0.12 + progress * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(WIDTH, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(WIDTH, horizonY);
+      ctx.stroke();
+    }
+
+    _drawPlatform(ctx, platform) {
+      const accent = platform.color || CONFIG.THEME.primaryCyan;
+      ctx.save();
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#111d31';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
+      ctx.strokeRect(platform.x, platform.y, platform.width, platform.height);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = accent;
+      ctx.fillRect(platform.x + 8, platform.y + platform.height - 4, platform.width - 16, 3);
+      ctx.restore();
+    }
+
+    _drawSwitch(ctx, switchObject, elapsed) {
+      const accent = switchObject.color || CONFIG.THEME.secondaryMagenta;
+      const pulse = 0.65 + (Math.sin(elapsed * 4 + switchObject.x) + 1) * 0.17;
+      ctx.save();
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 18 * pulse;
+      ctx.fillStyle = 'rgba(9, 19, 37, 0.95)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(switchObject.x, switchObject.y, switchObject.width, switchObject.height, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.fillRect(switchObject.x + 8, switchObject.y + switchObject.height / 2 - 2, switchObject.width - 16, 4);
+      ctx.restore();
+    }
+
+    _drawObstacle(ctx, obstacle) {
+      const accent = obstacle.color || '#ff5577';
+      ctx.save();
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = '#241526';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(obstacle.x + obstacle.width / 2, obstacle.y);
+      ctx.lineTo(obstacle.x + obstacle.width, obstacle.y + obstacle.height);
+      ctx.lineTo(obstacle.x, obstacle.y + obstacle.height);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawPlayer(ctx, player) {
+      const accent = player.color || CONFIG.THEME.primaryCyan;
+      ctx.save();
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 15;
+      ctx.fillStyle = '#eaf5ff';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(player.x, player.y, player.width, player.height, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#091323';
+      ctx.fillRect(player.x + 8, player.y + 17, player.width - 16, 13);
+      ctx.fillStyle = accent;
+      ctx.fillRect(player.x + 11, player.y + 21, player.width - 22, 4);
+      ctx.fillStyle = '#14243b';
+      ctx.fillRect(player.x + 8, player.y + player.height - 8, 10, 8);
+      ctx.fillRect(player.x + player.width - 18, player.y + player.height - 8, 10, 8);
+      ctx.restore();
+    }
+
+    _drawHud(ctx) {
+      const { WIDTH, THEME } = CONFIG;
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 10, 22, 0.78)';
+      ctx.fillRect(28, 26, 260, 42);
+      ctx.strokeStyle = THEME.panelBorder;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(28, 26, 260, 42);
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SWITCH RUNNER // LIVE ARENA', 42, 47);
+
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('ESC  //  RETURN TO TITLE', WIDTH - 32, 48);
+      ctx.restore();
+    }
+  }
+
+  SwitchRunner.GameRenderer = GameRenderer;
+  window.SwitchRunner = SwitchRunner;
+})();
