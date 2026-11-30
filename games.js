@@ -9,22 +9,56 @@
     GameRenderer,
     Player,
     CollisionSystem,
+    LevelLayout,
   } = SwitchRunner;
 
-  const DEMO_SCENE = Object.freeze({
+  const createDemoLevel = () => new LevelLayout({
+    id: 'neon-run',
     floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
-    switches: Object.freeze([
-      Object.freeze({ x: 530, y: 570, width: 66, height: 18, color: CONFIG.THEME.primaryCyan }),
-      Object.freeze({ x: 685, y: 570, width: 66, height: 18, color: CONFIG.THEME.secondaryMagenta }),
-    ]),
-    obstacles: Object.freeze([
+    switches: [
+      { id: 'cyan-switch', x: 530, y: 570, width: 66, height: 18, color: CONFIG.THEME.primaryCyan },
+      { id: 'magenta-switch', x: 685, y: 570, width: 66, height: 18, color: CONFIG.THEME.secondaryMagenta },
+    ],
+    obstacles: [
       Object.freeze({ x: 850, y: 522, width: 48, height: 70, color: '#ff5577' }),
       Object.freeze({ x: 1090, y: 485, width: 56, height: 82, color: '#ffb347' }),
-    ]),
-    platforms: Object.freeze([
-      Object.freeze({ x: 410, y: 474, width: 150, height: 18, color: CONFIG.THEME.primaryCyan }),
-      Object.freeze({ x: 950, y: 440, width: 205, height: 18, color: CONFIG.THEME.secondaryMagenta }),
-    ]),
+    ],
+    platforms: [
+      { id: 'static-ledge', x: 410, y: 474, width: 150, height: 18, color: CONFIG.THEME.primaryCyan },
+      {
+        id: 'moving-lift',
+        type: 'moving',
+        x: 600,
+        y: 500,
+        width: 130,
+        height: 16,
+        color: '#76a8ff',
+        speed: 80,
+        path: [{ x: 600, y: 500 }, { x: 740, y: 450 }],
+      },
+      {
+        id: 'vanishing-ledge',
+        type: 'disappearing',
+        x: 765,
+        y: 460,
+        width: 100,
+        height: 16,
+        color: '#ffb347',
+        disappearDelay: 0.6,
+        respawnDelay: 2,
+      },
+      {
+        id: 'switch-bridge',
+        type: 'switch',
+        switchId: 'cyan-switch',
+        x: 620,
+        y: 390,
+        width: 170,
+        height: 18,
+        color: CONFIG.THEME.secondaryMagenta,
+      },
+      { id: 'high-ledge', x: 950, y: 440, width: 205, height: 18, color: CONFIG.THEME.secondaryMagenta },
+    ],
   });
 
   /**
@@ -41,6 +75,7 @@
       this.titleScreen = new TitleScreen();
       this.renderer = new GameRenderer();
       this.collisionSystem = new CollisionSystem();
+      this.level = createDemoLevel();
       this.players = [
         new Player({
           x: 222,
@@ -59,7 +94,8 @@
           color: CONFIG.THEME.secondaryMagenta,
         }),
       ];
-      this.scene = { ...DEMO_SCENE, players: this.players };
+      this.scene = this.level;
+      this.scene.players = this.players;
       this.pressedKeys = new Set();
       this.elapsed = 0;
       this.state = CONFIG.STATES.TITLE;
@@ -99,6 +135,7 @@
         this.titleScreen.update(dt);
       } else if (this.state === CONFIG.STATES.READY) {
         this.elapsed += dt;
+        this.level.update(dt);
         const input = {
           left: this.pressedKeys.has('KeyA') || this.pressedKeys.has('ArrowLeft'),
           right: this.pressedKeys.has('KeyD') || this.pressedKeys.has('ArrowRight'),
@@ -106,6 +143,7 @@
         };
         for (const player of this.players) {
           player.update(dt, input, this.collisionSystem, this.scene);
+          this.level.activateSwitches(player.touchingSwitches);
         }
       }
     }

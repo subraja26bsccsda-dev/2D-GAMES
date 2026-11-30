@@ -28,6 +28,13 @@
     move(body, dt, level) {
       const solids = this._getSolids(level);
       const wasGrounded = body.isGrounded;
+      if (wasGrounded && body.groundPlatformId) {
+        const ride = solids.find((solid) => solid.id === body.groundPlatformId);
+        if (ride) {
+          body.x += ride.dx || 0;
+          body.y += ride.dy || 0;
+        }
+      }
       body.isGrounded = false;
       this._resolveInitialOverlaps(body, solids);
       this._moveHorizontally(body, body.velocity.x * dt, solids);
@@ -39,6 +46,7 @@
         body.velocity.y = 0;
         body.isGrounded = true;
         body.groundY = support.y;
+        body.groundPlatformId = support.id || null;
       } else {
         this._moveVertically(body, body.velocity.y * dt, solids);
       }
@@ -50,9 +58,12 @@
     _getSolids(level) {
       const solids = [];
       if (level.floor) {
-        solids.push(level.floor);
+        solids.push({ ...level.floor, id: level.floor.id || 'level-floor', dx: 0, dy: 0 });
       }
-      for (const group of [level.platforms, level.obstacles, level.walls]) {
+      const activePlatforms = (level.platforms || []).filter((platform) =>
+        platform.enabled !== false && !platform.destroyed
+      );
+      for (const group of [activePlatforms, level.obstacles, level.walls]) {
         if (group) {
           solids.push(...group);
         }
@@ -93,6 +104,7 @@
             if (correction.amount < 0) {
               body.isGrounded = true;
               body.groundY = solid.y;
+              body.groundPlatformId = solid.id || null;
             }
           }
           separated = true;
@@ -174,11 +186,18 @@
         body.velocity.y = 0;
         body.isGrounded = true;
         body.groundY = landedOn.y;
+        body.groundPlatformId = landedOn.id || null;
         if (startY + body.height < landedOn.y - EPSILON) {
           body.landingEffect = body.landingEffectDuration;
+          if (typeof landedOn.onPlayerLand === 'function') {
+            landedOn.onPlayerLand();
+          }
         }
       } else if (hitCeiling) {
         body.velocity.y = 0;
+      }
+      if (!landedOn && !body.isGrounded) {
+        body.groundPlatformId = null;
       }
       body.y = resolvedY;
     }

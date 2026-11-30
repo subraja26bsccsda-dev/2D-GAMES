@@ -13,7 +13,9 @@
       this._drawFloor(ctx, elapsed);
 
       for (const platform of scene.platforms) {
-        this._drawPlatform(ctx, platform);
+        if (platform.enabled !== false && !platform.destroyed) {
+          this._drawPlatform(ctx, platform);
+        }
       }
       for (const switchObject of scene.switches) {
         this._drawSwitch(ctx, switchObject, elapsed);
@@ -116,10 +118,14 @@
     }
 
     _drawPlatform(ctx, platform) {
-      const accent = platform.color || CONFIG.THEME.primaryCyan;
+      const accent = platform.color || (
+        platform.type === 'moving' ? '#76a8ff' : CONFIG.THEME.primaryCyan
+      );
       ctx.save();
       ctx.shadowColor = accent;
-      ctx.shadowBlur = 14;
+      ctx.shadowBlur = platform.type === 'disappearing' && platform.disappearTimer !== null
+        ? 5
+        : 14;
       ctx.fillStyle = '#111d31';
       ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
@@ -128,11 +134,21 @@
       ctx.shadowBlur = 0;
       ctx.fillStyle = accent;
       ctx.fillRect(platform.x + 8, platform.y + platform.height - 4, platform.width - 16, 3);
+      if (platform.type === 'moving' || platform.type === 'disappearing' || platform.type === 'switch') {
+        ctx.globalAlpha = platform.type === 'disappearing' && platform.disappearTimer !== null
+          ? 0.35
+          : 0.8;
+        for (let x = platform.x + 14; x < platform.x + platform.width - 8; x += 24) {
+          ctx.fillRect(x, platform.y + 4, 8, 2);
+        }
+      }
       ctx.restore();
     }
 
     _drawSwitch(ctx, switchObject, elapsed) {
-      const accent = switchObject.color || CONFIG.THEME.secondaryMagenta;
+      const accent = switchObject.activated
+        ? CONFIG.THEME.primaryCyan
+        : switchObject.color || CONFIG.THEME.secondaryMagenta;
       const pulse = 0.65 + (Math.sin(elapsed * 4 + switchObject.x) + 1) * 0.17;
       ctx.save();
       ctx.shadowColor = accent;
