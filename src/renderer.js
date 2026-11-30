@@ -190,6 +190,23 @@
         Math.PI * 2
       );
       ctx.fill();
+      if (player.landingEffect > 0) {
+        const progress = 1 - player.landingEffect / player.landingEffectDuration;
+        ctx.globalAlpha = (1 - progress) * 0.75;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(
+          player.x + player.width / 2,
+          player.groundY + 2,
+          player.width * (0.45 + progress * 0.5),
+          2 + progress * 4,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+      }
       ctx.globalAlpha = 1;
       ctx.translate(player.x + player.width / 2, 0);
       ctx.scale(player.facing || 1, 1);

@@ -15,13 +15,19 @@
       this.height = height;
       this.velocity = { x: 0, y: 0 };
       this.speed = speed;
+      this.acceleration = 2100;
+      this.friction = 2500;
+      this.gravity = 1700;
+      this.jumpForce = 620;
       this.state = 'idle';
       this.color = color;
       this.facing = 1;
       this.groundY = groundY;
       this.animationTime = 0;
       this.isGrounded = true;
-      this.jumpAvailable = true;
+      this.jumpHeld = false;
+      this.landingEffect = 0;
+      this.landingEffectDuration = 0.22;
     }
 
     /**
@@ -31,37 +37,57 @@
      */
     update(dt, input) {
       const direction = Number(input.right) - Number(input.left);
-      this.velocity.x = direction * this.speed;
       if (direction !== 0) {
         this.facing = direction;
       }
 
-      this.x = Math.max(
-        0,
-        Math.min(CONFIG.WIDTH - this.width, this.x + this.velocity.x * dt)
+      const targetVelocity = direction * this.speed;
+      const horizontalRate = direction === 0 ? this.friction : this.acceleration;
+      const velocityChange = targetVelocity - this.velocity.x;
+      const maxVelocityChange = horizontalRate * dt;
+      this.velocity.x += Math.max(
+        -maxVelocityChange,
+        Math.min(maxVelocityChange, velocityChange)
       );
 
-      if (!input.jump) {
-        this.jumpAvailable = true;
-      } else if (this.isGrounded && this.jumpAvailable) {
-        this.velocity.y = -620;
-        this.isGrounded = false;
-        this.jumpAvailable = false;
+      const maxX = CONFIG.WIDTH - this.width;
+      const nextX = this.x + this.velocity.x * dt;
+      if (nextX <= 0) {
+        this.x = 0;
+        if (this.velocity.x < 0) {
+          this.velocity.x = 0;
+        }
+      } else if (nextX >= maxX) {
+        this.x = maxX;
+        if (this.velocity.x > 0) {
+          this.velocity.x = 0;
+        }
+      } else {
+        this.x = nextX;
       }
 
+      const jumpPressed = input.jump && !this.jumpHeld;
+      this.jumpHeld = input.jump;
+      if (jumpPressed && this.isGrounded) {
+        this.velocity.y = -this.jumpForce;
+        this.isGrounded = false;
+      }
+
+      this.landingEffect = Math.max(0, this.landingEffect - dt);
       if (!this.isGrounded) {
-        this.velocity.y += 1700 * dt;
+        this.velocity.y += this.gravity * dt;
         this.y += this.velocity.y * dt;
         const groundPosition = this.groundY - this.height;
-        if (this.y >= groundPosition) {
+        if (this.velocity.y >= 0 && this.y >= groundPosition) {
           this.y = groundPosition;
           this.velocity.y = 0;
           this.isGrounded = true;
+          this.landingEffect = this.landingEffectDuration;
         }
       }
 
       this.state = this.isGrounded
-        ? direction === 0 ? 'idle' : 'running'
+        ? Math.abs(this.velocity.x) > 5 ? 'running' : 'idle'
         : 'jumping';
       this.animationTime += dt;
     }
