@@ -8,7 +8,7 @@
    * Draws a game scene in the shared 1280x720 logical coordinate space.
    */
   class GameRenderer {
-    render(ctx, scene, elapsed, paused, gameState) {
+    render(ctx, scene, elapsed, paused, gameState, hudStatus) {
       this._drawBackground(ctx, elapsed);
       this._drawFloor(ctx, elapsed);
 
@@ -49,10 +49,12 @@
       for (const player of scene.players) {
         this._drawPlayer(ctx, player);
       }
-      this._drawHud(ctx, scene);
-      if (scene.completed) {
+      this._drawHud(ctx, scene, hudStatus);
+      if (gameState === CONFIG.STATES.VICTORY) {
+        this._drawVictoryOverlay(ctx, hudStatus);
+      } else if (gameState === CONFIG.STATES.LEVEL_COMPLETE) {
         this._drawCompletionOverlay(ctx, scene);
-      } else if (gameState === CONFIG.STATES.FAILED) {
+      } else if (gameState === CONFIG.STATES.GAME_OVER) {
         this._drawFailureOverlay(ctx, scene);
       }
       this._drawTutorialPopup(ctx, scene.tutorial);
@@ -535,9 +537,17 @@
       ctx.restore();
     }
 
-    _drawHud(ctx, scene) {
+    _drawHud(ctx, scene, status) {
       const { WIDTH, THEME } = CONFIG;
+      const switchesActivated = status ? status.switchesActivated : scene.activationCount || 0;
+      const switchTotal = status ? status.switchTotal : scene.switches.length;
+      const checkpointTotal = status ? status.checkpointTotal : (scene.checkpoints || []).length;
+      const checkpointsActivated = status
+        ? status.checkpointsActivated
+        : (scene.checkpoints || []).filter((checkpoint) => checkpoint.activated).length;
+      const players = status ? status.players : scene.players || [];
       ctx.save();
+      ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(5, 10, 22, 0.78)';
       ctx.fillRect(28, 26, 260, 42);
       ctx.strokeStyle = THEME.panelBorder;
@@ -546,8 +556,7 @@
       ctx.fillStyle = THEME.primaryCyan;
       ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(scene.name || 'SWITCH RUNNER // TRAINING', 42, 47);
+      ctx.fillText(status && status.levelName || scene.name || 'SWITCH RUNNER // TRAINING', 42, 47);
       if (scene.instructions) {
         ctx.fillStyle = 'rgba(5, 10, 22, 0.82)';
         ctx.fillRect(28, 80, 650, 42);
@@ -561,6 +570,8 @@
       if (scene.switchPuzzle) {
         this._drawSwitchSequence(ctx, scene);
       }
+      this._drawObjectivePanel(ctx, status, switchesActivated, switchTotal,
+        checkpointsActivated, checkpointTotal);
 
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
@@ -569,41 +580,84 @@
       ctx.fillStyle = THEME.primaryCyan;
       ctx.textAlign = 'right';
       ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`SWITCHES // ${scene.activationCount || 0}/${scene.switches.length}`, WIDTH - 32, 82);
-      ctx.fillStyle = scene.activationCount >= scene.switches.length
+      ctx.fillText(`SWITCHES // ${switchesActivated}/${switchTotal}`, WIDTH - 32, 82);
+      ctx.fillStyle = switchesActivated >= switchTotal
         ? THEME.primaryCyan
         : THEME.textMuted;
       ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(
-        scene.activationCount >= scene.switches.length ? 'GATE OPEN // REACH EXIT' : 'ACTIVATE ALL SWITCHES',
+        switchesActivated >= switchTotal ? 'GATE OPEN // REACH EXIT' : 'ACTIVATE ALL SWITCHES',
         WIDTH - 32,
         101
       );
-      if (scene.timeRemaining !== null && scene.timeRemaining !== undefined) {
-        const seconds = Math.ceil(scene.timeRemaining);
+      const timeRemaining = status ? status.timeRemaining : scene.timeRemaining;
+      if (timeRemaining !== null && timeRemaining !== undefined) {
+        const seconds = Math.ceil(timeRemaining);
         const minutes = Math.floor(seconds / 60);
         const remainder = String(seconds % 60).padStart(2, '0');
         ctx.fillStyle = seconds <= 15 ? '#ff5577' : THEME.primaryCyan;
         ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
         ctx.fillText(`TIME // ${minutes}:${remainder}`, WIDTH - 32, 120);
       }
-      const players = scene.players || [];
       for (let index = 0; index < players.length; index += 1) {
         const player = players[index];
         ctx.textAlign = 'right';
         ctx.fillStyle = player.hitFlashTimer > 0 ? '#ff415c' : player.color;
         ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
         ctx.fillText(
-          `${index === 0 ? 'CYAN' : 'MAGENTA'} HP ${player.health}/${player.maxHealth}`,
+          `${player.name || (index === 0 ? 'CYAN' : 'MAGENTA')} HP ${player.health}/${player.maxHealth}`,
           WIDTH - 32,
           150 + index * 20
         );
       }
+      ctx.textAlign = 'right';
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`SCORE // ${String(status ? status.score : 0).padStart(5, '0')}`, WIDTH - 32, 194);
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+      const activeCheckpointLabels = status && status.playerCheckpoints
+        ? ` // C:${status.playerCheckpoints[0]} M:${status.playerCheckpoints[1]}`
+        : '';
+      ctx.fillText(
+        `CHECKPOINTS // ${checkpointTotal
+          ? `${checkpointsActivated}/${checkpointTotal}${activeCheckpointLabels}`
+          : 'NONE'}`,
+        WIDTH - 32,
+        214
+      );
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
       ctx.fillText('MOVE: A / LEFT ARROW, D / RIGHT ARROW     JUMP: SPACE     PAUSE: ESC', WIDTH / 2, 690);
       ctx.restore();
+    }
+
+    _drawObjectivePanel(ctx, status, switchesActivated, switchTotal,
+      checkpointsActivated, checkpointTotal) {
+      const { THEME } = CONFIG;
+      const objective = status ? status.objective : 'Activate switches and reach the finish gate.';
+      ctx.fillStyle = 'rgba(5, 10, 22, 0.82)';
+      ctx.fillRect(28, 174, 650, 50);
+      ctx.strokeStyle = THEME.panelBorder;
+      ctx.strokeRect(28, 174, 650, 50);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('OBJECTIVE', 42, 185);
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(objective, 42, 199, 620);
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+      const checkpointProgress = checkpointTotal
+        ? `${checkpointsActivated}/${checkpointTotal}`
+        : '--';
+      ctx.fillText(
+        `PROGRESS // SWITCHES ${switchesActivated}/${switchTotal}   CHECKPOINTS ${checkpointProgress}`,
+        42,
+        213
+      );
     }
 
     _drawSwitchSequence(ctx, scene) {
@@ -724,6 +778,39 @@
       } else {
         ctx.fillText('PRESS ENTER TO START LEVEL 2', WIDTH / 2, HEIGHT / 2 + 54);
       }
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 73);
+      ctx.restore();
+    }
+
+    _drawVictoryOverlay(ctx, status) {
+      const { WIDTH, HEIGHT, THEME } = CONFIG;
+      ctx.save();
+      ctx.fillStyle = 'rgba(3, 7, 17, 0.72)';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.fillStyle = THEME.panelBg;
+      ctx.strokeStyle = THEME.primaryCyan;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - 250, HEIGHT / 2 - 96, 500, 192, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '800 38px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('VICTORY', WIDTH / 2, HEIGHT / 2 - 38);
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('ALL FOUR LEVELS COMPLETE', WIDTH / 2, HEIGHT / 2);
+      ctx.fillText(`FINAL SCORE // ${String(status ? status.score : 0).padStart(5, '0')}`,
+        WIDTH / 2, HEIGHT / 2 + 30);
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('PRESS ENTER TO REPLAY LEVEL 4', WIDTH / 2, HEIGHT / 2 + 58);
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 78);
       ctx.restore();
     }
 
@@ -750,6 +837,9 @@
         WIDTH / 2,
         HEIGHT / 2 + 30
       );
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 52);
       ctx.restore();
     }
 
@@ -772,6 +862,9 @@
       ctx.fillStyle = THEME.primaryCyan;
       ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
       ctx.fillText('PRESS ESC TO RESUME', WIDTH / 2, HEIGHT / 2 + 34);
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('PRESS M TO RETURN TO MENU', WIDTH / 2, HEIGHT / 2 + 55);
       ctx.restore();
     }
   }

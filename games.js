@@ -12,6 +12,20 @@
     LevelLayout,
   } = SwitchRunner;
 
+  const STATE_TRANSITIONS = Object.freeze({
+    [CONFIG.STATES.MAIN_MENU]: [CONFIG.STATES.PLAYING],
+    [CONFIG.STATES.PLAYING]: [
+      CONFIG.STATES.PAUSED,
+      CONFIG.STATES.LEVEL_COMPLETE,
+      CONFIG.STATES.GAME_OVER,
+      CONFIG.STATES.VICTORY,
+    ],
+    [CONFIG.STATES.PAUSED]: [CONFIG.STATES.PLAYING, CONFIG.STATES.MAIN_MENU],
+    [CONFIG.STATES.LEVEL_COMPLETE]: [CONFIG.STATES.PLAYING, CONFIG.STATES.MAIN_MENU],
+    [CONFIG.STATES.GAME_OVER]: [CONFIG.STATES.PLAYING, CONFIG.STATES.MAIN_MENU],
+    [CONFIG.STATES.VICTORY]: [CONFIG.STATES.PLAYING, CONFIG.STATES.MAIN_MENU],
+  });
+
   const createDemoLevel = () => new LevelLayout({
     id: 'switch-runner-training',
     name: 'LEVEL 1 // SWITCH BASICS',
@@ -727,28 +741,112 @@
       ];
       this.scene = this.level;
       this.scene.players = this.players;
-      this.tutorial = {
-        guided: true,
-        startPositions: this.players.map((player) => player.x),
-        movementComplete: false,
-        jumpComplete: false,
-        switchMechanicComplete: false,
-        hint: {
-          title: 'MOVE',
-          message: 'Press A / D or LEFT / RIGHT to run.',
-        },
-        toast: null,
-        toastTimer: 0,
-      };
+      this.tutorial = this._createTutorial(true);
       this.scene.tutorial = this.tutorial;
       this.pressedKeys = new Set();
       this.elapsed = 0;
       this.audioContext = null;
-      this.state = CONFIG.STATES.TITLE;
+      this.gameStatus = {
+        state: CONFIG.STATES.MAIN_MENU,
+        score: 0,
+        awardedScoreEvents: new Set(),
+      };
       this.lastTimestamp = 0;
       this.rafId = null;
 
       this._bindEvents();
+    }
+
+    get state() {
+      return this.gameStatus.state;
+    }
+
+    set state(nextState) {
+      this.transitionTo(nextState);
+    }
+
+    transitionTo(nextState) {
+      const currentState = this.gameStatus.state;
+      if (nextState === currentState) {
+        return false;
+      }
+      if (!Object.values(CONFIG.STATES).includes(nextState)) {
+        throw new Error(`Unknown game state "${nextState}".`);
+      }
+      if (!STATE_TRANSITIONS[currentState].includes(nextState)) {
+        throw new Error(`Game state transition "${currentState}" -> "${nextState}" is not allowed.`);
+      }
+      this.gameStatus.state = nextState;
+      return true;
+    }
+
+    _createTutorial(guided) {
+      return {
+        guided,
+        startPositions: guided ? this.players.map((player) => player.x) : [],
+        movementComplete: !guided,
+        jumpComplete: !guided,
+        switchMechanicComplete: !guided,
+        hint: guided
+          ? {
+            title: 'MOVE',
+            message: 'Press A / D or LEFT / RIGHT to run.',
+          }
+          : null,
+        toast: null,
+        toastTimer: 0,
+      };
+    }
+
+    getHudStatus() {
+      const checkpoints = this.level.checkpoints || [];
+      const switchesActivated = this.level.activationCount || 0;
+      const switchTotal = this.level.switches.length;
+      const nextSwitch = this.level.switchPuzzle
+        ? this.level.switches.find((switchObject) =>
+          switchObject.id === this.level.getNextSwitchId()
+        )
+        : null;
+      const objective = switchesActivated < switchTotal
+        ? nextSwitch
+          ? `Activate switch ${nextSwitch.label} in sequence.`
+          : `Activate all ${switchTotal} switches.`
+        : 'Reach the finish gate.';
+      const checkpointsActivated = checkpoints.filter((checkpoint) => checkpoint.activated).length;
+      const playerCheckpoints = this.players.map((player) => {
+        const checkpointIndex = checkpoints.findIndex((checkpoint) =>
+          checkpoint.id === player.checkpointId
+        );
+        return checkpointIndex < 0 ? 'START' : `CP${checkpointIndex + 1}`;
+      });
+
+      return {
+        state: this.state,
+        levelName: this.level.name,
+        objective,
+        switchesActivated,
+        switchTotal,
+        checkpointsActivated,
+        checkpointTotal: checkpoints.length,
+        playerCheckpoints,
+        score: this.gameStatus.score,
+        timeRemaining: this.level.timeRemaining,
+        players: this.players.map((player, index) => ({
+          name: index === 0 ? 'CYAN' : 'MAGENTA',
+          color: player.color,
+          health: player.health,
+          maxHealth: player.maxHealth,
+          hitFlashTimer: player.hitFlashTimer,
+        })),
+      };
+    }
+
+    _awardScore(eventId, points) {
+      if (this.gameStatus.awardedScoreEvents.has(eventId)) {
+        return;
+      }
+      this.gameStatus.awardedScoreEvents.add(eventId);
+      this.gameStatus.score += points;
     }
 
     /**
@@ -777,14 +875,14 @@
      * @param {number} dt
      */
     update(dt) {
-      if (this.state === CONFIG.STATES.TITLE) {
+      if (this.state === CONFIG.STATES.MAIN_MENU) {
         this.titleScreen.update(dt);
-      } else if (this.state === CONFIG.STATES.READY) {
+      } else if (this.state === CONFIG.STATES.PLAYING) {
         this.elapsed += dt;
         if (this.level.timeRemaining !== null) {
           this.level.timeRemaining = Math.max(0, this.level.timeRemaining - dt);
           if (this.level.timeRemaining === 0) {
-            this.state = CONFIG.STATES.FAILED;
+            this.transitionTo(CONFIG.STATES.GAME_OVER);
             this.pressedKeys.clear();
             return;
           }
@@ -818,7 +916,8 @@
           }
         }
         this._updateTutorial(dt);
-      } else if (this.state === CONFIG.STATES.COMPLETE) {
+      } else if (this.state === CONFIG.STATES.LEVEL_COMPLETE ||
+          this.state === CONFIG.STATES.VICTORY) {
         this._updateTutorial(dt);
       }
     }
@@ -877,6 +976,8 @@
     _onSwitchActivated(switchObject) {
       const switchNumber = this.level.switches.indexOf(switchObject) + 1;
       const isLastSwitch = this.level.activationCount === this.level.switches.length;
+      const levelKey = this.level.levelNumber === null ? 'training' : this.level.levelNumber;
+      this._awardScore(`level-${levelKey}:switch-${switchObject.id}`, 100);
       if (this.tutorial.guided) {
         this.tutorial.switchMechanicComplete = true;
       }
@@ -951,7 +1052,7 @@
       this.tutorial.toastTimer = 2.8;
 
       if (this.level.timeRemaining === 0) {
-        this.state = CONFIG.STATES.FAILED;
+        this.transitionTo(CONFIG.STATES.GAME_OVER);
         this.pressedKeys.clear();
       }
     }
@@ -976,6 +1077,8 @@
 
     _onCheckpointActivated(checkpoint) {
       const index = this.level.checkpoints.indexOf(checkpoint) + 1;
+      const levelKey = this.level.levelNumber === null ? 'training' : this.level.levelNumber;
+      this._awardScore(`level-${levelKey}:checkpoint-${checkpoint.id}`, 250);
       this.tutorial.toast = {
         title: `CHECKPOINT ${index} SAVED`,
         message: 'Respawn point updated. Keep moving.',
@@ -1012,8 +1115,12 @@
         return false;
       }
       this.level.completed = true;
+      const levelKey = this.level.levelNumber === null ? 'training' : this.level.levelNumber;
+      this._awardScore(`level-${levelKey}:complete`, 500);
       this.pressedKeys.clear();
-      this.state = CONFIG.STATES.COMPLETE;
+      this.transitionTo(this.level.levelNumber === 4
+        ? CONFIG.STATES.VICTORY
+        : CONFIG.STATES.LEVEL_COMPLETE);
       return true;
     }
 
@@ -1021,10 +1128,19 @@
       this.level = createTimedLevel(levelNumber);
       this.scene = this.level;
       this.scene.players = this.players;
+      this._resetPlayersForLevel([70, 125], levelNumber);
+      this.tutorial = this._createTutorial(false);
+      this.scene.tutorial = this.tutorial;
+      this.elapsed = 0;
+      this.pressedKeys.clear();
+      this.transitionTo(CONFIG.STATES.PLAYING);
+    }
+
+    _resetPlayersForLevel(startPositions, levelNumber) {
       for (let index = 0; index < this.players.length; index += 1) {
         const player = this.players[index];
         player.speed = player.baseSpeed * (levelNumber === 4 ? 1.08 : 1);
-        player.x = index === 0 ? 70 : 125;
+        player.x = startPositions[index];
         player.y = 593 - player.height;
         player.groundY = 593;
         player.velocity.x = 0;
@@ -1035,23 +1151,36 @@
         player.invulnerabilityTimer = 0;
         player.hitFlashTimer = 0;
         player.jumpHeld = false;
+        player.state = 'idle';
+        player.landingEffect = 0;
         player.safePosition = { x: player.x, y: player.y, groundY: 593 };
         player.checkpointId = null;
       }
-      this.tutorial = {
-        guided: false,
-        startPositions: [],
-        movementComplete: true,
-        jumpComplete: true,
-        switchMechanicComplete: true,
-        hint: null,
-        toast: null,
-        toastTimer: 0,
-      };
+    }
+
+    _prepareTrainingLevel() {
+      this.level = createDemoLevel();
+      this.scene = this.level;
+      this.scene.players = this.players;
+      this._resetPlayersForLevel([90, 150], null);
+      this.tutorial = this._createTutorial(true);
       this.scene.tutorial = this.tutorial;
       this.elapsed = 0;
       this.pressedKeys.clear();
-      this.state = CONFIG.STATES.READY;
+    }
+
+    _startNewGame(resetScore) {
+      this._prepareTrainingLevel();
+      if (resetScore !== false) {
+        this.gameStatus.score = 0;
+        this.gameStatus.awardedScoreEvents.clear();
+      }
+      this.transitionTo(CONFIG.STATES.PLAYING);
+    }
+
+    _returnToMainMenu() {
+      this._prepareTrainingLevel();
+      this.transitionTo(CONFIG.STATES.MAIN_MENU);
     }
 
     _startLevelTwo() {
@@ -1062,26 +1191,7 @@
       if (this.level.levelNumber >= 2 && this.level.levelNumber <= 4) {
         this._startTimedLevel(this.level.levelNumber);
       } else {
-        this.level = createDemoLevel();
-        this.scene = this.level;
-        this.scene.players = this.players;
-        this.players[0].x = 90;
-        this.players[1].x = 150;
-        for (const player of this.players) {
-          player.speed = player.baseSpeed;
-          player.y = 593 - player.height;
-          player.groundY = 593;
-          player.velocity.x = 0;
-          player.velocity.y = 0;
-          player.isGrounded = true;
-          player.groundPlatformId = null;
-          player.health = player.maxHealth;
-          player.invulnerabilityTimer = 0;
-          player.hitFlashTimer = 0;
-          player.safePosition = { x: player.x, y: player.y, groundY: 593 };
-        }
-        this.elapsed = 0;
-        this.state = CONFIG.STATES.READY;
+        this._startNewGame(false);
       }
     }
 
@@ -1091,7 +1201,7 @@
     render() {
       this.canvasManager.clear();
 
-      if (this.state === CONFIG.STATES.TITLE) {
+      if (this.state === CONFIG.STATES.MAIN_MENU) {
         this.titleScreen.render(this.ctx);
       } else {
         this.renderer.render(
@@ -1099,7 +1209,8 @@
           this.scene,
           this.elapsed,
           this.state === CONFIG.STATES.PAUSED,
-          this.state
+          this.state,
+          this.getHudStatus()
         );
       }
     }
@@ -1108,7 +1219,7 @@
       const canvas = this.canvasManager.canvas;
 
       canvas.addEventListener('mousemove', (event) => {
-        if (this.state !== CONFIG.STATES.TITLE) {
+        if (this.state !== CONFIG.STATES.MAIN_MENU) {
           canvas.style.cursor = 'default';
           return;
         }
@@ -1118,13 +1229,13 @@
       });
 
       canvas.addEventListener('click', (event) => {
-        if (this.state !== CONFIG.STATES.TITLE) {
+        if (this.state !== CONFIG.STATES.MAIN_MENU) {
           return;
         }
         this._initializeAudio();
         const point = this.canvasManager.toLogicalCoords(event.clientX, event.clientY);
         if (this.titleScreen.isPointInStartButton(point)) {
-          this.state = CONFIG.STATES.READY;
+          this._startNewGame();
           canvas.style.cursor = 'default';
         }
       });
@@ -1138,30 +1249,40 @@
           if (event.repeat) {
             return;
           }
-          if (this.state === CONFIG.STATES.READY) {
+          if (this.state === CONFIG.STATES.PLAYING) {
             this.pressedKeys.clear();
-            this.state = CONFIG.STATES.PAUSED;
+            this.transitionTo(CONFIG.STATES.PAUSED);
           } else if (this.state === CONFIG.STATES.PAUSED) {
-            this.state = CONFIG.STATES.READY;
+            this.transitionTo(CONFIG.STATES.PLAYING);
           }
           return;
         }
 
-        if (this.state === CONFIG.STATES.COMPLETE && event.code === 'Enter') {
+        if (this.state === CONFIG.STATES.LEVEL_COMPLETE && event.code === 'Enter') {
           event.preventDefault();
           if (this.level.levelNumber >= 2 && this.level.levelNumber < 4) {
             this._startTimedLevel(this.level.levelNumber + 1);
-          } else if (this.level.levelNumber === 4) {
-            this._startTimedLevel(4);
           } else {
             this._startLevelTwo();
           }
           return;
         }
-        if (this.state === CONFIG.STATES.FAILED &&
+        if (this.state === CONFIG.STATES.VICTORY && event.code === 'Enter') {
+          event.preventDefault();
+          this._startTimedLevel(4);
+          return;
+        }
+        if (this.state === CONFIG.STATES.GAME_OVER &&
             (event.code === 'Enter' || event.code === 'KeyR')) {
           event.preventDefault();
           this._retryCurrentLevel();
+          return;
+        }
+        if (event.code === 'KeyM' &&
+            [CONFIG.STATES.PAUSED, CONFIG.STATES.LEVEL_COMPLETE,
+              CONFIG.STATES.GAME_OVER, CONFIG.STATES.VICTORY].includes(this.state)) {
+          event.preventDefault();
+          this._returnToMainMenu();
           return;
         }
 
@@ -1173,12 +1294,11 @@
           return;
         }
 
-        if (this.state === CONFIG.STATES.TITLE && (event.code === 'Enter' || event.code === 'Space')) {
+        if (this.state === CONFIG.STATES.MAIN_MENU && (event.code === 'Enter' || event.code === 'Space')) {
           event.preventDefault();
-          this.pressedKeys.clear();
-          this.state = CONFIG.STATES.READY;
+          this._startNewGame();
           canvas.style.cursor = 'default';
-        } else if (this.state === CONFIG.STATES.READY && controlKeys.includes(event.code)) {
+        } else if (this.state === CONFIG.STATES.PLAYING && controlKeys.includes(event.code)) {
           event.preventDefault();
           this.pressedKeys.add(event.code);
         } else if (this.state === CONFIG.STATES.PAUSED && controlKeys.includes(event.code)) {

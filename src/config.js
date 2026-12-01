@@ -15,11 +15,12 @@
     ASPECT_RATIO: 16 / 9,
     MAX_DELTA_SECONDS: 0.05,
     STATES: Object.freeze({
-      TITLE: 'TITLE',
-      READY: 'READY',
+      MAIN_MENU: 'MAIN_MENU',
+      PLAYING: 'PLAYING',
       PAUSED: 'PAUSED',
-      COMPLETE: 'COMPLETE',
-      FAILED: 'FAILED',
+      LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+      GAME_OVER: 'GAME_OVER',
+      VICTORY: 'VICTORY',
     }),
     THEME: Object.freeze({
       bgTop: '#050814',
