@@ -27,6 +27,9 @@
       this.dy = 0;
       this.switchId = options.switchId || null;
       this.path = options.path || null;
+      this.oneWay = options.oneWay === undefined
+        ? this.type === 'disappearing'
+        : Boolean(options.oneWay);
       this.pathIndex = 0;
       this.pathDirection = 1;
       this.speed = options.speed === undefined ? 100 : options.speed;
@@ -115,6 +118,7 @@
           this.disappearTimer -= dt;
           if (this.disappearTimer <= 0) {
             this.disable();
+            this.renderOpacity = 0;
             this.disappearTimer = null;
             this.respawnTimer = this.respawnDelay;
           }
@@ -122,6 +126,7 @@
           this.respawnTimer -= dt;
           if (this.respawnTimer <= 0) {
             this.enable();
+            this.renderOpacity = 1;
             this.respawnTimer = null;
           }
         }

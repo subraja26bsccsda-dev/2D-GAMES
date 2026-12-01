@@ -141,8 +141,9 @@
     if (!switchPositions) {
       throw new Error(`Unsupported timed level "${levelNumber}".`);
     }
+    const precisionRun = levelNumber === 3;
     const stageY = switchPositions.map((_, index) =>
-      [475, 450, 440, 455][index % 4]
+      precisionRun ? 250 : [475, 450, 440, 455][index % 4]
     );
     const stageGeometry = switchPositions.map((x, index) => ({
       id: `shift-platform-${index + 1}`,
@@ -152,17 +153,87 @@
       height: 16,
       color: [CONFIG.THEME.primaryCyan, CONFIG.THEME.secondaryMagenta, '#ffb347', '#76a8ff'][index],
     }));
-    const switches = switchPositions.map((x, index) => ({
-      id: `relay-switch-${index + 1}`,
-      label: String(index + 1),
-      x,
-      y: 570,
-      width: 62,
-      height: 18,
-      triggerY: 350,
-      triggerHeight: 243,
-      color: stageGeometry[index].color,
-      targets: [{
+    const precisionSwitchEffects = [
+      [
+        { type: 'wall', id: 'precision-bulkhead-1', action: 'disable' },
+        { type: 'platform', id: 'precision-narrow-1', action: 'enable', duration: 0.25 },
+      ],
+      [
+        { type: 'wall', id: 'precision-bulkhead-2', action: 'disable' },
+        { type: 'platform', id: 'precision-disappearing-1', action: 'enable', duration: 0.25 },
+      ],
+      [
+        { type: 'wall', id: 'precision-bulkhead-3', action: 'disable' },
+        { type: 'platform', id: 'precision-narrow-2', action: 'enable', duration: 0.25 },
+      ],
+      [
+        { type: 'wall', id: 'precision-bulkhead-4', action: 'disable' },
+        { type: 'platform', id: 'precision-disappearing-2', action: 'enable', duration: 0.25 },
+      ],
+      [],
+    ];
+    const precisionPlatforms = precisionRun
+      ? [
+        {
+          id: 'precision-narrow-1',
+          type: 'static',
+          x: 430,
+          y: 505,
+          width: 58,
+          height: 12,
+          oneWay: true,
+          enabled: false,
+          color: CONFIG.THEME.primaryCyan,
+        },
+        {
+          id: 'precision-disappearing-1',
+          type: 'disappearing',
+          x: 640,
+          y: 500,
+          width: 64,
+          height: 14,
+          disappearDelay: 0.7,
+          respawnDelay: 1.4,
+          enabled: false,
+          color: CONFIG.THEME.secondaryMagenta,
+        },
+        {
+          id: 'precision-narrow-2',
+          type: 'static',
+          x: 830,
+          y: 505,
+          width: 54,
+          height: 12,
+          oneWay: true,
+          enabled: false,
+          color: '#ffb347',
+        },
+        {
+          id: 'precision-disappearing-2',
+          type: 'disappearing',
+          x: 1020,
+          y: 500,
+          width: 66,
+          height: 14,
+          disappearDelay: 0.65,
+          respawnDelay: 1.5,
+          enabled: false,
+          color: '#76a8ff',
+        },
+      ]
+      : [];
+    const precisionWalls = precisionRun
+      ? [330, 530, 730, 930].map((x, index) => ({
+        id: `precision-bulkhead-${index + 1}`,
+        x,
+        y: 535,
+        width: 22,
+        height: 58,
+        color: CONFIG.THEME.secondaryMagenta,
+      }))
+      : [];
+    const switches = switchPositions.map((x, index) => {
+      const targets = [{
         type: 'stage',
         id: stageGeometry[index].id,
         action: 'move',
@@ -171,8 +242,23 @@
           x: x - 112,
           y: stageY[index],
         },
-      }],
-    }));
+      }];
+      if (precisionRun) {
+        targets.push(...precisionSwitchEffects[index]);
+      }
+      return {
+        id: `relay-switch-${index + 1}`,
+        label: String(index + 1),
+        x,
+        y: 570,
+        width: 62,
+        height: 18,
+        triggerY: 350,
+        triggerHeight: 243,
+        color: stageGeometry[index].color,
+        targets,
+      };
+    });
     switches[switches.length - 1].targets.push({
       type: 'wall',
       id: 'relay-finish-gate',
@@ -185,18 +271,19 @@
       : levelNumber === 3
         ? [{ x: 330 }, { x: 700 }, { x: 980 }]
         : [{ x: 275 }, { x: 545 }, { x: 815 }, { x: 1060 }];
+    const movingPlatformY = precisionRun ? 285 : 405;
     const movingPlatforms = movingPlatformStarts.map((start, index) => ({
       id: `relay-lift-${index + 1}`,
       type: 'moving',
       x: start.x,
-      y: 405,
+      y: movingPlatformY,
       width: levelNumber === 4 ? 88 : 105,
       height: 16,
       color: '#76a8ff',
       speed: 50 + levelNumber * 5 + index * 3,
       path: [
-        { x: start.x, y: 405 },
-        { x: start.x + 45, y: 420 },
+        { x: start.x, y: movingPlatformY },
+        { x: start.x + 45, y: movingPlatformY + 15 },
       ],
     }));
     const hazardSpikes = switchPositions.slice(0, -1).map((x, index) => ({
@@ -208,46 +295,68 @@
       height: 19,
       damage: 1,
     }));
-    const movingHazards = Array.from({ length: levelNumber - 1 }, (_, index) => {
-      const x = switchPositions[index + 1] + 35;
-      const y = index % 2 === 0 ? 435 : 420;
-      return {
-        id: `relay-sentinel-${index + 1}`,
+    const movingHazards = precisionRun
+      ? [325, 520, 720, 920].map((x, index) => ({
+        id: `precision-sentinel-${index + 1}`,
         type: 'moving',
         x,
-        y,
-        width: 30,
-        height: 28,
+        y: 535,
+        width: 28,
+        height: 30,
         color: '#ffb347',
         damage: 1,
-        speed: 65 + levelNumber * 3,
-        path: [{ x, y }, { x: x + 65, y }],
-      };
-    });
-    const checkpoints = switchPositions
-      .filter((_, index) => index > 0 && index % 2 === 0)
-      .map((x, index) => ({
-        id: `relay-checkpoint-${index + 1}`,
-        x: x - 20,
-        y: 548,
-        width: 24,
-        height: 45,
-        spawnX: x + 8,
-      }));
+        speed: 74 + index * 4,
+        path: [{ x, y: 535 }, { x: x + 55, y: 535 }],
+      }))
+      : Array.from({ length: levelNumber - 1 }, (_, index) => {
+        const x = switchPositions[index + 1] + 35;
+        const y = index % 2 === 0 ? 435 : 420;
+        return {
+          id: `relay-sentinel-${index + 1}`,
+          type: 'moving',
+          x,
+          y,
+          width: 30,
+          height: 28,
+          color: '#ffb347',
+          damage: 1,
+          speed: 65 + levelNumber * 3,
+          path: [{ x, y }, { x: x + 65, y }],
+        };
+      });
+    const checkpoints = precisionRun
+      ? [
+        { id: 'precision-checkpoint-1', x: 465, y: 460, width: 24, height: 45, spawnX: 495 },
+        { id: 'precision-checkpoint-2', x: 865, y: 460, width: 24, height: 45, spawnX: 895 },
+      ]
+      : switchPositions
+        .filter((_, index) => index > 0 && index % 2 === 0)
+        .map((x, index) => ({
+          id: `relay-checkpoint-${index + 1}`,
+          x: x - 20,
+          y: 548,
+          width: 24,
+          height: 45,
+          spawnX: x + 8,
+        }));
 
     return new LevelLayout({
       id: 'switch-runner-relay',
-      name: `LEVEL ${levelNumber} // SHIFTING RELAY`,
+      name: precisionRun
+        ? 'LEVEL 3 // PRECISION RUN'
+        : `LEVEL ${levelNumber} // SHIFTING RELAY`,
       levelNumber,
       floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
-      instructions: `RUN THROUGH ${switchPositions.length} SWITCHES // TIME YOUR JUMPS // REACH THE GATE BEFORE TIME RUNS OUT`,
+      instructions: precisionRun
+        ? 'TIME EACH JUMP // USE SWITCHES TO OPEN BULKHEADS // DISAPPEARING PLATFORMS RESET'
+        : `RUN THROUGH ${switchPositions.length} SWITCHES // TIME YOUR JUMPS // REACH THE GATE BEFORE TIME RUNS OUT`,
       timeLimit: LEVEL_TIME_LIMITS[levelNumber],
       switches,
-      platforms: movingPlatforms,
+      platforms: [...movingPlatforms, ...precisionPlatforms],
       stageGeometry,
       hazards: [...hazardSpikes, ...movingHazards],
       checkpoints,
-      walls: [{
+      walls: [...precisionWalls, {
         id: 'relay-finish-gate',
         x: 1170,
         y: 470,
@@ -443,13 +552,17 @@
       if (this.tutorial.guided) {
         this.tutorial.switchMechanicComplete = true;
       }
+      let message = 'A new platform appeared behind you.';
+      if (isLastSwitch) {
+        message = 'Gate open! Run to the finish.';
+      } else if (this.level.levelNumber === 3) {
+        message = 'Bulkhead open. Watch the newly deployed platform.';
+      } else if (this.level.id === 'switch-runner-relay') {
+        message = 'Relay shifted! Keep moving and watch your footing.';
+      }
       this.tutorial.toast = {
         title: `SWITCH ${switchNumber} ACTIVATED`,
-        message: isLastSwitch
-          ? 'Gate open! Run to the finish.'
-          : this.level.id === 'switch-runner-relay'
-            ? 'Relay shifted! Keep moving and watch your footing.'
-            : 'A new platform appeared behind you.',
+        message,
       };
       this.tutorial.toastTimer = 2.8;
     }

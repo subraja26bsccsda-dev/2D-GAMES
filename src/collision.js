@@ -87,6 +87,7 @@
         source: object,
         dx: object.dx || 0,
         dy: object.dy || 0,
+        oneWay: object.oneWay,
         onPlayerLand: typeof object.onPlayerLand === 'function'
           ? () => object.onPlayerLand()
           : null,
@@ -105,6 +106,9 @@
       for (let pass = 0; pass < solids.length; pass += 1) {
         let separated = false;
         for (const solid of solids) {
+          if (solid.oneWay && body.y + body.height > solid.y + EPSILON) {
+            continue;
+          }
           if (!CollisionSystem.intersects(body, solid)) {
             continue;
           }
@@ -142,6 +146,9 @@
       let resolvedX = startX + dx;
       if (dx !== 0) {
         for (const solid of solids) {
+          if (solid.oneWay) {
+            continue;
+          }
           const overlapsVertically =
             body.y < solid.y + solid.height && body.y + body.height > solid.y;
           if (!overlapsVertically) {
@@ -178,6 +185,9 @@
       let hitCeiling = false;
 
       for (const solid of solids) {
+        if (solid.oneWay && dy < 0) {
+          continue;
+        }
         const overlapsHorizontally =
           body.x < solid.x + solid.width && body.x + body.width > solid.x;
         if (!overlapsHorizontally) {
