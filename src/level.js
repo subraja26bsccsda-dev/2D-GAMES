@@ -235,6 +235,7 @@
     constructor({
       id,
       name,
+      levelNumber,
       floor,
       platforms,
       obstacles,
@@ -249,6 +250,7 @@
     }) {
       this.id = id;
       this.name = name || id;
+      this.levelNumber = levelNumber === undefined ? null : levelNumber;
       this.instructions = instructions || '';
       this.floor = floor;
       this.platforms = (platforms || []).map((platform) =>

@@ -53,7 +53,7 @@
       if (scene.completed) {
         this._drawCompletionOverlay(ctx, scene);
       } else if (gameState === CONFIG.STATES.FAILED) {
-        this._drawFailureOverlay(ctx);
+        this._drawFailureOverlay(ctx, scene);
       }
       this._drawTutorialPopup(ctx, scene.tutorial);
       if (paused) {
@@ -608,21 +608,23 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textPrimary;
       ctx.font = '800 38px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(scene.name && scene.name.includes('LEVEL 2')
-        ? 'LEVEL 2 COMPLETE'
+      ctx.fillText(scene.levelNumber
+        ? `LEVEL ${scene.levelNumber} COMPLETE`
         : 'TRAINING COMPLETE', WIDTH / 2, HEIGHT / 2 - 12);
       ctx.fillStyle = THEME.primaryCyan;
       ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
       ctx.fillText('ALL SWITCHES ACTIVATED // EXIT REACHED', WIDTH / 2, HEIGHT / 2 + 28);
-      if (scene.name && scene.name.includes('LEVEL 2')) {
-        ctx.fillText('PRESS ENTER TO REPLAY LEVEL 2', WIDTH / 2, HEIGHT / 2 + 54);
+      if (scene.levelNumber && scene.levelNumber < 4) {
+        ctx.fillText(`PRESS ENTER TO START LEVEL ${scene.levelNumber + 1}`, WIDTH / 2, HEIGHT / 2 + 54);
+      } else if (scene.levelNumber === 4) {
+        ctx.fillText('PRESS ENTER TO REPLAY LEVEL 4', WIDTH / 2, HEIGHT / 2 + 54);
       } else {
         ctx.fillText('PRESS ENTER TO START LEVEL 2', WIDTH / 2, HEIGHT / 2 + 54);
       }
       ctx.restore();
     }
 
-    _drawFailureOverlay(ctx) {
+    _drawFailureOverlay(ctx, scene) {
       const { WIDTH, HEIGHT, THEME } = CONFIG;
       ctx.save();
       ctx.fillStyle = 'rgba(3, 7, 17, 0.72)';
@@ -640,7 +642,11 @@
       ctx.fillText('TIME UP', WIDTH / 2, HEIGHT / 2 - 10);
       ctx.fillStyle = THEME.primaryCyan;
       ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS ENTER OR R TO RETRY LEVEL 2', WIDTH / 2, HEIGHT / 2 + 30);
+      ctx.fillText(
+        `PRESS ENTER OR R TO RETRY LEVEL ${scene.levelNumber}`,
+        WIDTH / 2,
+        HEIGHT / 2 + 30
+      );
       ctx.restore();
     }
 

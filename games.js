@@ -125,12 +125,29 @@
     finishGate: { x: 1172, y: 470, width: 76, height: 123 },
   });
 
-  const createLevelTwo = () => {
-    const switchPositions = [245, 490, 735, 980];
+  const LEVEL_TIME_LIMITS = Object.freeze({
+    2: 90,
+    3: 65,
+    4: 45,
+  });
+
+  const createTimedLevel = (levelNumber) => {
+    const switchPositionsByLevel = {
+      2: [245, 490, 735, 980],
+      3: [205, 405, 605, 805, 1005],
+      4: [175, 345, 515, 685, 855, 1025],
+    };
+    const switchPositions = switchPositionsByLevel[levelNumber];
+    if (!switchPositions) {
+      throw new Error(`Unsupported timed level "${levelNumber}".`);
+    }
+    const stageY = switchPositions.map((_, index) =>
+      [475, 450, 440, 455][index % 4]
+    );
     const stageGeometry = switchPositions.map((x, index) => ({
       id: `shift-platform-${index + 1}`,
       x: x + 65,
-      y: [475, 450, 440, 440][index],
+      y: stageY[index],
       width: 100,
       height: 16,
       color: [CONFIG.THEME.primaryCyan, CONFIG.THEME.secondaryMagenta, '#ffb347', '#76a8ff'][index],
@@ -152,73 +169,84 @@
         duration: 0.65,
         transform: {
           x: x - 112,
-          y: [475, 450, 440, 440][index],
+          y: stageY[index],
         },
       }],
     }));
-    switches[3].targets.push({
+    switches[switches.length - 1].targets.push({
       type: 'wall',
       id: 'relay-finish-gate',
       action: 'disable',
       duration: 0.65,
     });
 
+    const movingPlatformStarts = levelNumber === 2
+      ? [{ x: 395 }, { x: 820 }]
+      : levelNumber === 3
+        ? [{ x: 330 }, { x: 700 }, { x: 980 }]
+        : [{ x: 275 }, { x: 545 }, { x: 815 }, { x: 1060 }];
+    const movingPlatforms = movingPlatformStarts.map((start, index) => ({
+      id: `relay-lift-${index + 1}`,
+      type: 'moving',
+      x: start.x,
+      y: 405,
+      width: levelNumber === 4 ? 88 : 105,
+      height: 16,
+      color: '#76a8ff',
+      speed: 50 + levelNumber * 5 + index * 3,
+      path: [
+        { x: start.x, y: 405 },
+        { x: start.x + 45, y: 420 },
+      ],
+    }));
+    const hazardSpikes = switchPositions.slice(0, -1).map((x, index) => ({
+      id: `relay-spikes-${index + 1}`,
+      type: 'spike',
+      x: x + 100,
+      y: 574,
+      width: levelNumber === 4 ? 48 : 54,
+      height: 19,
+      damage: 1,
+    }));
+    const movingHazards = Array.from({ length: levelNumber - 1 }, (_, index) => {
+      const x = switchPositions[index + 1] + 35;
+      const y = index % 2 === 0 ? 435 : 420;
+      return {
+        id: `relay-sentinel-${index + 1}`,
+        type: 'moving',
+        x,
+        y,
+        width: 30,
+        height: 28,
+        color: '#ffb347',
+        damage: 1,
+        speed: 65 + levelNumber * 3,
+        path: [{ x, y }, { x: x + 65, y }],
+      };
+    });
+    const checkpoints = switchPositions
+      .filter((_, index) => index > 0 && index % 2 === 0)
+      .map((x, index) => ({
+        id: `relay-checkpoint-${index + 1}`,
+        x: x - 20,
+        y: 548,
+        width: 24,
+        height: 45,
+        spawnX: x + 8,
+      }));
+
     return new LevelLayout({
       id: 'switch-runner-relay',
-      name: 'LEVEL 2 // SHIFTING RELAY',
+      name: `LEVEL ${levelNumber} // SHIFTING RELAY`,
+      levelNumber,
       floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
-      instructions: 'RUN THROUGH 4 SWITCHES // TIME YOUR JUMPS // REACH THE GATE BEFORE TIME RUNS OUT',
-      timeLimit: 90,
+      instructions: `RUN THROUGH ${switchPositions.length} SWITCHES // TIME YOUR JUMPS // REACH THE GATE BEFORE TIME RUNS OUT`,
+      timeLimit: LEVEL_TIME_LIMITS[levelNumber],
       switches,
-      platforms: [
-        { id: 'relay-step-1', x: 145, y: 505, width: 90, height: 16, color: CONFIG.THEME.primaryCyan },
-        {
-          id: 'relay-lift-1',
-          type: 'moving',
-          x: 395,
-          y: 490,
-          width: 105,
-          height: 16,
-          color: '#76a8ff',
-          speed: 55,
-          path: [{ x: 395, y: 490 }, { x: 450, y: 475 }],
-        },
-        { id: 'relay-step-2', x: 580, y: 490, width: 95, height: 16, color: CONFIG.THEME.secondaryMagenta },
-        {
-          id: 'relay-lift-2',
-          type: 'moving',
-          x: 820,
-          y: 490,
-          width: 110,
-          height: 16,
-          color: '#76a8ff',
-          speed: 65,
-          path: [{ x: 820, y: 490 }, { x: 880, y: 475 }],
-        },
-        { id: 'relay-step-3', x: 1055, y: 490, width: 90, height: 16, color: '#ffb347' },
-      ],
+      platforms: movingPlatforms,
       stageGeometry,
-      hazards: [
-        { id: 'relay-spikes-1', type: 'spike', x: 345, y: 574, width: 52, height: 19, damage: 1 },
-        { id: 'relay-spikes-2', type: 'spike', x: 620, y: 574, width: 54, height: 19, damage: 1 },
-        { id: 'relay-spikes-3', type: 'spike', x: 865, y: 574, width: 54, height: 19, damage: 1 },
-        {
-          id: 'relay-sentinel',
-          type: 'moving',
-          x: 680,
-          y: 435,
-          width: 32,
-          height: 30,
-          color: '#ffb347',
-          damage: 1,
-          speed: 72,
-          path: [{ x: 680, y: 435 }, { x: 770, y: 435 }],
-        },
-      ],
-      checkpoints: [
-        { id: 'relay-checkpoint-1', x: 510, y: 548, width: 24, height: 45, spawnX: 535 },
-        { id: 'relay-checkpoint-2', x: 770, y: 548, width: 24, height: 45, spawnX: 800 },
-      ],
+      hazards: [...hazardSpikes, ...movingHazards],
+      checkpoints,
       walls: [{
         id: 'relay-finish-gate',
         x: 1170,
@@ -468,8 +496,8 @@
       return true;
     }
 
-    _startLevelTwo() {
-      this.level = createLevelTwo();
+    _startTimedLevel(levelNumber) {
+      this.level = createTimedLevel(levelNumber);
       this.scene = this.level;
       this.scene.players = this.players;
       for (let index = 0; index < this.players.length; index += 1) {
@@ -504,9 +532,13 @@
       this.state = CONFIG.STATES.READY;
     }
 
+    _startLevelTwo() {
+      this._startTimedLevel(2);
+    }
+
     _retryCurrentLevel() {
-      if (this.level.id === 'switch-runner-relay') {
-        this._startLevelTwo();
+      if (this.level.levelNumber >= 2 && this.level.levelNumber <= 4) {
+        this._startTimedLevel(this.level.levelNumber);
       } else {
         this.level = createDemoLevel();
         this.scene = this.level;
@@ -594,7 +626,13 @@
 
         if (this.state === CONFIG.STATES.COMPLETE && event.code === 'Enter') {
           event.preventDefault();
-          this._startLevelTwo();
+          if (this.level.levelNumber >= 2 && this.level.levelNumber < 4) {
+            this._startTimedLevel(this.level.levelNumber + 1);
+          } else if (this.level.levelNumber === 4) {
+            this._startTimedLevel(4);
+          } else {
+            this._startLevelTwo();
+          }
           return;
         }
         if (this.state === CONFIG.STATES.FAILED &&
