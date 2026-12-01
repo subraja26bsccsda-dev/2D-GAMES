@@ -48,8 +48,22 @@
       },
     ],
     obstacles: [
-      Object.freeze({ x: 850, y: 522, width: 48, height: 70, color: '#ff5577' }),
-      Object.freeze({ x: 1090, y: 485, width: 56, height: 82, color: '#ffb347' }),
+      Object.freeze({
+        x: 850,
+        y: 522,
+        width: 48,
+        height: 70,
+        color: '#ff5577',
+        damageOnContact: true,
+      }),
+      Object.freeze({
+        x: 1090,
+        y: 485,
+        width: 56,
+        height: 82,
+        color: '#ffb347',
+        damageOnContact: true,
+      }),
     ],
     walls: [
       {
@@ -108,6 +122,57 @@
         color: CONFIG.THEME.secondaryMagenta,
       },
       { id: 'high-ledge', x: 950, y: 440, width: 205, height: 18, color: CONFIG.THEME.secondaryMagenta },
+      {
+        id: 'volatile-ledge',
+        x: 1055,
+        y: 360,
+        width: 130,
+        height: 18,
+        color: '#ff5577',
+        dangerous: true,
+        damage: 1,
+      },
+    ],
+    hazards: [
+      {
+        id: 'floor-spikes',
+        type: 'spike',
+        x: 475,
+        y: 574,
+        width: 104,
+        height: 19,
+        color: '#ff5577',
+      },
+      {
+        id: 'patrol-drone',
+        type: 'moving',
+        x: 930,
+        y: 365,
+        width: 42,
+        height: 36,
+        color: '#ffb347',
+        speed: 115,
+        path: [{ x: 930, y: 365 }, { x: 1110, y: 365 }],
+      },
+      {
+        id: 'electric-barrier',
+        type: 'environmental',
+        x: 1170,
+        y: 504,
+        width: 42,
+        height: 89,
+        color: '#ff2e88',
+      },
+    ],
+    checkpoints: [
+      {
+        id: 'midpoint-checkpoint',
+        x: 805,
+        y: 548,
+        width: 28,
+        height: 45,
+        spawnX: 910,
+      },
     ],
   });
 
@@ -203,7 +268,38 @@
           for (const switchObject of activatedSwitches) {
             this._playSwitchSound();
           }
+          this._updatePlayerCheckpoint(player);
+          this._resolvePlayerHazards(player);
         }
+      }
+    }
+
+    _updatePlayerCheckpoint(player) {
+      for (const checkpoint of this.level.checkpoints) {
+        if (CollisionSystem.intersects(player, checkpoint)) {
+          player.setCheckpoint(checkpoint);
+          checkpoint.activated = true;
+        }
+      }
+    }
+
+    _resolvePlayerHazards(player) {
+      const touchedHazard = this.level.getActiveHazards().find((hazard) => {
+        const bounds = SwitchRunner.LevelLayout.getCollisionBounds(hazard);
+        const previousX = bounds.x - (hazard.dx || 0);
+        const previousY = bounds.y - (hazard.dy || 0);
+        const touchingBounds = {
+          x: Math.min(bounds.x, previousX) - 2,
+          y: Math.min(bounds.y, previousY) - 2,
+          width: bounds.width + Math.abs(hazard.dx || 0) + 4,
+          height: bounds.height + Math.abs(hazard.dy || 0) + 4,
+        };
+        return CollisionSystem.intersects(player, touchingBounds) ||
+          (hazard.dangerous && player.isGrounded && player.groundPlatformId === hazard.id);
+      });
+      if (touchedHazard && player.takeDamage(touchedHazard.damage || 1) &&
+          player.health === 0) {
+        player.recover();
       }
     }
 

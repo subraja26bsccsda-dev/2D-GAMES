@@ -35,6 +35,14 @@
           this._drawWall(ctx, wall);
         }
       }
+      for (const hazard of scene.hazards || []) {
+        if (hazard.enabled) {
+          this._drawHazard(ctx, hazard);
+        }
+      }
+      for (const checkpoint of scene.checkpoints || []) {
+        this._drawCheckpoint(ctx, checkpoint);
+      }
       for (const player of scene.players) {
         this._drawPlayer(ctx, player);
       }
@@ -152,10 +160,9 @@
         ctx.shadowBlur = 28 * (platform.transformFlash / 0.55);
       }
       ctx.shadowColor = accent;
-      ctx.shadowBlur = Math.max(
-        ctx.shadowBlur,
-        platform.type === 'disappearing' && platform.disappearTimer !== null ? 5 : 14
-      );
+      ctx.shadowBlur = Math.max(ctx.shadowBlur, platform.dangerous
+        ? 22
+        : platform.type === 'disappearing' && platform.disappearTimer !== null ? 5 : 14);
       ctx.fillStyle = '#111d31';
       ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
@@ -259,7 +266,76 @@
       ctx.restore();
     }
 
+    _drawHazard(ctx, hazard) {
+      ctx.save();
+      ctx.globalAlpha = hazard.enabled === false ? 0.3 : 1;
+      ctx.shadowColor = hazard.color;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = '#241526';
+      ctx.strokeStyle = hazard.color;
+      ctx.lineWidth = 2;
+      if (hazard.type === 'spike') {
+        const spikeWidth = Math.max(12, Math.min(20, hazard.height));
+        for (let x = hazard.x; x < hazard.x + hazard.width; x += spikeWidth) {
+          const width = Math.min(spikeWidth, hazard.x + hazard.width - x);
+          ctx.beginPath();
+          ctx.moveTo(x, hazard.y + hazard.height);
+          ctx.lineTo(x + width / 2, hazard.y);
+          ctx.lineTo(x + width, hazard.y + hazard.height);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillRect(hazard.x, hazard.y, hazard.width, hazard.height);
+        ctx.strokeRect(hazard.x, hazard.y, hazard.width, hazard.height);
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        if (hazard.type === 'moving') {
+          ctx.moveTo(hazard.x + hazard.width * 0.2, hazard.y + hazard.height / 2);
+          ctx.lineTo(hazard.x + hazard.width / 2, hazard.y + hazard.height * 0.18);
+          ctx.lineTo(hazard.x + hazard.width * 0.8, hazard.y + hazard.height / 2);
+          ctx.lineTo(hazard.x + hazard.width / 2, hazard.y + hazard.height * 0.82);
+        } else {
+          const segments = 5;
+          for (let i = 0; i <= segments; i += 1) {
+            const x = hazard.x + (hazard.width * i) / segments;
+            const y = hazard.y + (i % 2 === 0 ? 8 : hazard.height - 8);
+            if (i === 0) {
+              ctx.moveTo(x, y);
+            } else {
+              ctx.lineTo(x, y);
+            }
+          }
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawCheckpoint(ctx, checkpoint) {
+      const accent = checkpoint.activated ? CONFIG.THEME.primaryCyan : '#76a8ff';
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.fillStyle = accent;
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = checkpoint.activated ? 16 : 8;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(checkpoint.x + 5, checkpoint.y + checkpoint.height);
+      ctx.lineTo(checkpoint.x + 5, checkpoint.y);
+      ctx.lineTo(checkpoint.x + checkpoint.width, checkpoint.y + 8);
+      ctx.lineTo(checkpoint.x + 5, checkpoint.y + 17);
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+    }
+
     _drawPlayer(ctx, player) {
+      if (player.invulnerabilityTimer > 0 &&
+          Math.floor(player.invulnerabilityTimer * 12) % 2 === 0) {
+        return;
+      }
       const accent = player.color || CONFIG.THEME.primaryCyan;
       const phase = player.animationTime || 0;
       const running = player.state === 'running';
@@ -351,6 +427,15 @@
       ctx.fillStyle = accent;
       ctx.fillRect(player.x + player.width / 2 - 12 + legSwing, top + player.height - 7, 10, 3);
       ctx.fillRect(player.x + player.width / 2 + 2 - legSwing, top + player.height - 7, 10, 3);
+      if (player.hitFlashTimer > 0) {
+        ctx.globalAlpha = player.hitFlashTimer / 0.24;
+        ctx.fillStyle = 'rgba(255, 65, 92, 0.45)';
+        ctx.fillRect(player.x, player.y, player.width, player.height);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#ff415c';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(player.x - 2, player.y - 2, player.width + 4, player.height + 4);
+      }
       ctx.restore();
     }
 
@@ -376,6 +461,18 @@
       ctx.textAlign = 'right';
       ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(`SWITCHES // ${scene.activationCount || 0}`, WIDTH - 32, 82);
+      const players = scene.players || [];
+      for (let index = 0; index < players.length; index += 1) {
+        const player = players[index];
+        ctx.textAlign = 'right';
+        ctx.fillStyle = player.hitFlashTimer > 0 ? '#ff415c' : player.color;
+        ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(
+          `${index === 0 ? 'CYAN' : 'MAGENTA'} HP ${player.health}/${player.maxHealth}`,
+          WIDTH - 32,
+          106 + index * 20
+        );
+      }
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';

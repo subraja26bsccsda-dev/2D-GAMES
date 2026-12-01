@@ -32,6 +32,8 @@
       this.speed = options.speed === undefined ? 100 : options.speed;
       this.disappearDelay = options.disappearDelay === undefined ? 0.45 : options.disappearDelay;
       this.respawnDelay = options.respawnDelay === undefined ? 2 : options.respawnDelay;
+      this.dangerous = Boolean(options.dangerous);
+      this.damage = options.damage === undefined ? 1 : options.damage;
       this.disappearTimer = null;
       this.respawnTimer = null;
       this._validate();
@@ -58,6 +60,9 @@
       }
       if (this.type === 'switch' && !this.switchId) {
         throw new Error(`Switch platform "${this.id}" requires a switchId.`);
+      }
+      if (this.dangerous && (!Number.isFinite(this.damage) || this.damage <= 0)) {
+        throw new Error(`Dangerous platform "${this.id}" requires positive damage.`);
       }
     }
 
@@ -156,16 +161,106 @@
     }
   }
 
+  class Hazard {
+    constructor(options) {
+      this.id = options.id;
+      this.type = options.type || 'environmental';
+      this.x = options.x;
+      this.y = options.y;
+      this.width = options.width;
+      this.height = options.height;
+      this.color = options.color || '#ff5577';
+      this.damage = options.damage === undefined ? 1 : options.damage;
+      this.enabled = options.enabled !== false;
+      this.path = options.path || null;
+      this.pathIndex = 0;
+      this.pathDirection = 1;
+      this.speed = options.speed === undefined ? 100 : options.speed;
+      this.dx = 0;
+      this.dy = 0;
+
+      if (!['spike', 'moving', 'environmental'].includes(this.type)) {
+        throw new Error(`Unsupported hazard type "${this.type}".`);
+      }
+      if (![this.x, this.y, this.width, this.height, this.damage].every(Number.isFinite) ||
+          this.width <= 0 || this.height <= 0 || this.damage <= 0) {
+        throw new Error(`Hazard "${this.id}" requires valid bounds and positive damage.`);
+      }
+      if (this.type === 'moving' &&
+          (!Array.isArray(this.path) || this.path.length < 2 || !Number.isFinite(this.speed) ||
+            this.speed <= 0 || this.path.some((point, index) =>
+              !point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+              (index > 0 && point.x === this.path[index - 1].x &&
+                point.y === this.path[index - 1].y)))) {
+        throw new Error(`Moving hazard "${this.id}" requires a valid path and positive speed.`);
+      }
+    }
+
+    update(dt) {
+      const previousX = this.x;
+      const previousY = this.y;
+      if (this.enabled && this.type === 'moving') {
+        let remaining = this.speed * dt;
+        while (remaining > 0) {
+          const target = this.path[this.pathIndex + this.pathDirection];
+          const deltaX = target.x - this.x;
+          const deltaY = target.y - this.y;
+          const distance = Math.hypot(deltaX, deltaY);
+          if (distance <= remaining || distance === 0) {
+            this.x = target.x;
+            this.y = target.y;
+            remaining -= distance;
+            const nextIndex = this.pathIndex + this.pathDirection;
+            if (nextIndex === 0 || nextIndex === this.path.length - 1) {
+              this.pathDirection *= -1;
+            }
+            this.pathIndex = nextIndex;
+          } else {
+            const ratio = remaining / distance;
+            this.x += deltaX * ratio;
+            this.y += deltaY * ratio;
+            remaining = 0;
+          }
+        }
+      }
+      this.dx = this.x - previousX;
+      this.dy = this.y - previousY;
+    }
+  }
+
   /**
    * Owns level geometry, switch triggers, and per-frame platform updates.
    */
   class LevelLayout {
-    constructor({ id, floor, platforms, obstacles, walls, stageGeometry, switches }) {
+    constructor({
+      id,
+      floor,
+      platforms,
+      obstacles,
+      walls,
+      stageGeometry,
+      switches,
+      hazards,
+      checkpoints,
+    }) {
       this.id = id;
       this.floor = floor;
       this.platforms = (platforms || []).map((platform) =>
         platform instanceof Platform ? platform : new Platform(platform)
       );
+      this.hazards = (hazards || []).map((hazard) =>
+        hazard instanceof Hazard ? hazard : new Hazard(hazard)
+      );
+      this.checkpoints = (checkpoints || []).map((checkpoint) => ({ ...checkpoint }));
+      for (const checkpoint of this.checkpoints) {
+        if (![checkpoint.x, checkpoint.y, checkpoint.width, checkpoint.height].every(Number.isFinite) ||
+            checkpoint.width <= 0 || checkpoint.height <= 0 ||
+            (checkpoint.spawnX !== undefined && !Number.isFinite(checkpoint.spawnX)) ||
+            (checkpoint.spawnY !== undefined && !Number.isFinite(checkpoint.spawnY))) {
+          throw new Error(`Checkpoint "${checkpoint.id}" requires valid bounds and spawn position.`);
+        }
+        checkpoint.activated = Boolean(checkpoint.activated);
+      }
       this.obstacles = (obstacles || []).map((item) => ({ ...item }));
       this.walls = (walls || []).map((item) => ({ ...item }));
       this.stageGeometry = (stageGeometry || []).map((item) => ({ ...item }));
@@ -184,6 +279,9 @@
     }
 
     update(dt, players) {
+      for (const hazard of this.hazards) {
+        hazard.update(dt);
+      }
       for (const platform of this.platforms) {
         platform.update(dt, this.switches);
         if (
@@ -207,6 +305,21 @@
           switchObject.activationFlash = Math.max(0, switchObject.activationFlash - dt);
         }
       }
+    }
+
+    getActiveHazards() {
+      const active = this.hazards.filter((hazard) => hazard.enabled);
+      for (const platform of this.platforms) {
+        if (platform.dangerous && platform.enabled && !platform.destroyed) {
+          active.push(platform);
+        }
+      }
+      for (const obstacle of this.obstacles) {
+        if (obstacle.damageOnContact && obstacle.enabled !== false && !obstacle.destroyed) {
+          active.push(obstacle);
+        }
+      }
+      return active;
     }
 
     /**
@@ -443,6 +556,7 @@
   }
 
   SwitchRunner.Platform = Platform;
+  SwitchRunner.Hazard = Hazard;
   SwitchRunner.LevelLayout = LevelLayout;
   window.SwitchRunner = SwitchRunner;
 })();
