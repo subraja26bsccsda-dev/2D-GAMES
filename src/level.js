@@ -483,6 +483,7 @@
         ...item,
         label: item.label || String(index + 1),
         activated: Boolean(item.activated),
+        locked: Boolean(item.requires && item.requires.length && !item.activated),
         targets: item.targets || [],
       }));
       this.activationCount = this.switches.filter((item) => item.activated).length;
@@ -565,7 +566,14 @@
     processSwitchCrossings(player, previousX, players) {
       const activated = [];
       for (const switchObject of this.switches) {
-        if (switchObject.activated || switchObject.enabled === false) {
+        const requirementsMet = !switchObject.requires ||
+          switchObject.requires.every((requiredId) =>
+            this.switches.some((item) => item.id === requiredId && item.activated)
+          );
+        switchObject.locked = !requirementsMet && !switchObject.activated;
+        if (switchObject.activated ||
+            switchObject.enabled === false ||
+            !requirementsMet) {
           continue;
         }
 

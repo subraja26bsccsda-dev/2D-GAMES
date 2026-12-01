@@ -23,6 +23,7 @@
       this.width = width;
       this.height = height;
       this.velocity = { x: 0, y: 0 };
+      this.baseSpeed = speed;
       this.speed = speed;
       this.acceleration = 2100;
       this.friction = 2500;

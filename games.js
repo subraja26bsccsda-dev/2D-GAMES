@@ -128,28 +128,33 @@
   const LEVEL_TIME_LIMITS = Object.freeze({
     2: 90,
     3: 65,
-    4: 45,
+    4: 12,
   });
 
   const createTimedLevel = (levelNumber) => {
     const switchPositionsByLevel = {
       2: [245, 490, 735, 980],
       3: [205, 405, 605, 805, 1005],
-      4: [175, 345, 515, 685, 855, 1025],
+      4: [150, 460, 305, 615, 770, 925, 1080],
     };
     const switchPositions = switchPositionsByLevel[levelNumber];
     if (!switchPositions) {
       throw new Error(`Unsupported timed level "${levelNumber}".`);
     }
     const precisionRun = levelNumber === 3;
+    const ultimateRun = levelNumber === 4;
     const stageY = switchPositions.map((_, index) =>
-      precisionRun ? 250 : [475, 450, 440, 455][index % 4]
+      precisionRun
+        ? 250
+        : ultimateRun
+          ? [250, 265, 280, 265, 250, 280, 265][index]
+          : [475, 450, 440, 455][index % 4]
     );
     const stageGeometry = switchPositions.map((x, index) => ({
       id: `shift-platform-${index + 1}`,
       x: x + 65,
       y: stageY[index],
-      width: 100,
+      width: ultimateRun ? [92, 72, 100, 64, 92, 72, 88][index] : 100,
       height: 16,
       color: [CONFIG.THEME.primaryCyan, CONFIG.THEME.secondaryMagenta, '#ffb347', '#76a8ff'][index],
     }));
@@ -176,6 +181,43 @@
         { type: 'hazard', id: 'precision-time-trap', action: 'enable', warningDuration: 0.7 },
       ],
       [],
+    ];
+    const ultimateSwitchEffects = [
+      [
+        { type: 'wall', id: 'ultimate-bulkhead-1', action: 'disable' },
+        { type: 'platform', id: 'ultimate-narrow-1', action: 'enable', duration: 0.18 },
+        { type: 'hazard', id: 'ultimate-time-trap', action: 'disable' },
+      ],
+      [
+        { type: 'wall', id: 'ultimate-bulkhead-2', action: 'disable' },
+        { type: 'platform', id: 'ultimate-disappearing-1', action: 'enable', duration: 0.18 },
+        { type: 'hazard', id: 'ultimate-moving-spike-1', action: 'enable', warningDuration: 0.55 },
+      ],
+      [
+        { type: 'wall', id: 'ultimate-bulkhead-3', action: 'disable' },
+        { type: 'platform', id: 'ultimate-narrow-2', action: 'enable', duration: 0.18 },
+        { type: 'hazard', id: 'ultimate-moving-spike-1', action: 'disable' },
+        { type: 'hazard', id: 'ultimate-cross-block', action: 'enable', warningDuration: 0.65 },
+      ],
+      [
+        { type: 'wall', id: 'ultimate-bulkhead-4', action: 'disable' },
+        { type: 'platform', id: 'ultimate-disappearing-2', action: 'enable', duration: 0.18 },
+        { type: 'hazard', id: 'ultimate-cross-block', action: 'disable' },
+        { type: 'hazard', id: 'ultimate-time-trap', action: 'enable', warningDuration: 0.65 },
+      ],
+      [
+        { type: 'wall', id: 'ultimate-bulkhead-5', action: 'disable' },
+        { type: 'platform', id: 'ultimate-narrow-3', action: 'enable', duration: 0.18 },
+        { type: 'hazard', id: 'ultimate-time-trap', action: 'disable' },
+        { type: 'hazard', id: 'ultimate-moving-spike-2', action: 'enable', warningDuration: 0.55 },
+      ],
+      [
+        { type: 'wall', id: 'ultimate-bulkhead-6', action: 'disable' },
+        { type: 'platform', id: 'ultimate-disappearing-3', action: 'enable', duration: 0.18 },
+        { type: 'hazard', id: 'ultimate-moving-spike-2', action: 'disable' },
+        { type: 'hazard', id: 'ultimate-crusher-block', action: 'enable', warningDuration: 0.65 },
+      ],
+      [{ type: 'hazard', id: 'ultimate-crusher-block', action: 'disable' }],
     ];
     const precisionPlatforms = precisionRun
       ? [
@@ -227,6 +269,79 @@
         },
       ]
       : [];
+    const ultimatePlatforms = ultimateRun
+      ? [
+        {
+          id: 'ultimate-narrow-1',
+          type: 'static',
+          x: 320,
+          y: 505,
+          width: 54,
+          height: 12,
+          oneWay: true,
+          enabled: false,
+          color: CONFIG.THEME.primaryCyan,
+        },
+        {
+          id: 'ultimate-disappearing-1',
+          type: 'disappearing',
+          x: 475,
+          y: 500,
+          width: 62,
+          height: 14,
+          disappearDelay: 0.42,
+          respawnDelay: 0.9,
+          enabled: false,
+          color: CONFIG.THEME.secondaryMagenta,
+        },
+        {
+          id: 'ultimate-narrow-2',
+          type: 'static',
+          x: 630,
+          y: 505,
+          width: 52,
+          height: 12,
+          oneWay: true,
+          enabled: false,
+          color: '#ffb347',
+        },
+        {
+          id: 'ultimate-disappearing-2',
+          type: 'disappearing',
+          x: 785,
+          y: 500,
+          width: 60,
+          height: 14,
+          disappearDelay: 0.4,
+          respawnDelay: 0.85,
+          enabled: false,
+          color: '#76a8ff',
+        },
+        {
+          id: 'ultimate-narrow-3',
+          type: 'static',
+          x: 940,
+          y: 505,
+          width: 58,
+          height: 12,
+          oneWay: true,
+          enabled: false,
+          color: CONFIG.THEME.primaryCyan,
+        },
+        {
+          id: 'ultimate-disappearing-3',
+          type: 'disappearing',
+          x: 1050,
+          y: 500,
+          width: 64,
+          height: 14,
+          disappearDelay: 0.38,
+          respawnDelay: 0.8,
+          enabled: false,
+          color: CONFIG.THEME.secondaryMagenta,
+        },
+      ]
+      : [];
     const precisionWalls = precisionRun
       ? [330, 530, 730, 930].map((x, index) => ({
         id: `precision-bulkhead-${index + 1}`,
@@ -237,6 +352,21 @@
         color: CONFIG.THEME.secondaryMagenta,
       }))
       : [];
+    const ultimateWalls = ultimateRun
+      ? [255, 565, 520, 720, 875, 1030].map((x, index) => ({
+        id: `ultimate-bulkhead-${index + 1}`,
+        x,
+        y: 525,
+        width: 22,
+        height: 68,
+        color: CONFIG.THEME.secondaryMagenta,
+      }))
+      : [];
+    const switchEffects = precisionRun
+      ? precisionSwitchEffects
+      : ultimateRun
+        ? ultimateSwitchEffects
+        : [];
     const switches = switchPositions.map((x, index) => {
       const targets = [{
         type: 'stage',
@@ -248,12 +378,15 @@
           y: stageY[index],
         },
       }];
-      if (precisionRun) {
-        targets.push(...precisionSwitchEffects[index]);
+      if (precisionRun || ultimateRun) {
+        targets.push(...switchEffects[index]);
       }
       return {
         id: `relay-switch-${index + 1}`,
         label: String(index + 1),
+        requires: ultimateRun && index > 0
+          ? [`relay-switch-${index}`]
+          : [],
         x,
         y: 570,
         width: 62,
@@ -276,7 +409,7 @@
       : levelNumber === 3
         ? [{ x: 330 }, { x: 700 }, { x: 980 }]
         : [{ x: 275 }, { x: 545 }, { x: 815 }, { x: 1060 }];
-    const movingPlatformY = precisionRun ? 285 : 405;
+    const movingPlatformY = precisionRun ? 285 : ultimateRun ? 215 : 405;
     const movingPlatforms = movingPlatformStarts.map((start, index) => ({
       id: `relay-lift-${index + 1}`,
       type: 'moving',
@@ -377,7 +510,88 @@
         },
       ]
       : [];
-    const checkpoints = precisionRun
+    const ultimateHazards = ultimateRun
+      ? [
+        {
+          id: 'ultimate-moving-spike-1',
+          type: 'spike',
+          x: 380,
+          y: 520,
+          width: 38,
+          height: 16,
+          damage: 1,
+          enabled: false,
+          speed: 105,
+          movementPattern: 'pingPong',
+          path: [{ x: 380, y: 520 }, { x: 440, y: 520 }],
+        },
+        {
+          id: 'ultimate-cross-block',
+          type: 'block',
+          x: 535,
+          y: 510,
+          width: 30,
+          height: 32,
+          damage: 1,
+          enabled: false,
+          speed: 90,
+          movementPattern: 'loop',
+          path: [{ x: 535, y: 510 }, { x: 595, y: 510 }],
+        },
+        {
+          id: 'ultimate-time-trap',
+          type: 'timeTrap',
+          x: 690,
+          y: 535,
+          width: 40,
+          height: 38,
+          damage: 1,
+          enabled: true,
+          speed: 70,
+          movementPattern: 'loop',
+          path: [{ x: 690, y: 535 }, { x: 740, y: 535 }],
+          cycle: {
+            activeDuration: 1,
+            inactiveDuration: 1.6,
+            offset: 0.4,
+          },
+          warningDuration: 0.55,
+        },
+        {
+          id: 'ultimate-moving-spike-2',
+          type: 'spike',
+          x: 850,
+          y: 520,
+          width: 40,
+          height: 16,
+          damage: 1,
+          enabled: false,
+          speed: 100,
+          movementPattern: 'pingPong',
+          path: [{ x: 850, y: 520 }, { x: 915, y: 520 }],
+        },
+        {
+          id: 'ultimate-crusher-block',
+          type: 'block',
+          x: 1000,
+          y: 480,
+          width: 30,
+          height: 34,
+          damage: 1,
+          enabled: false,
+          speed: 88,
+          movementPattern: 'pingPong',
+          path: [{ x: 1000, y: 480 }, { x: 1000, y: 525 }],
+        },
+      ]
+      : [];
+    const checkpoints = ultimateRun
+      ? [
+        { id: 'ultimate-checkpoint-1', x: 350, y: 460, width: 24, height: 45, spawnX: 380 },
+        { id: 'ultimate-checkpoint-2', x: 660, y: 460, width: 24, height: 45, spawnX: 690 },
+        { id: 'ultimate-checkpoint-3', x: 970, y: 460, width: 24, height: 45, spawnX: 1000 },
+      ]
+      : precisionRun
       ? [
         { id: 'precision-checkpoint-1', x: 465, y: 460, width: 24, height: 45, spawnX: 495 },
         { id: 'precision-checkpoint-2', x: 865, y: 460, width: 24, height: 45, spawnX: 895 },
@@ -397,19 +611,23 @@
       id: 'switch-runner-relay',
       name: precisionRun
         ? 'LEVEL 3 // PRECISION RUN'
-        : `LEVEL ${levelNumber} // SHIFTING RELAY`,
+        : ultimateRun
+          ? 'LEVEL 4 // ULTIMATE SWITCH CHALLENGE'
+          : `LEVEL ${levelNumber} // SHIFTING RELAY`,
       levelNumber,
       floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
       instructions: precisionRun
         ? 'TIME EACH JUMP // USE SWITCHES TO OPEN BULKHEADS // DISAPPEARING PLATFORMS RESET'
-        : `RUN THROUGH ${switchPositions.length} SWITCHES // TIME YOUR JUMPS // REACH THE GATE BEFORE TIME RUNS OUT`,
+        : ultimateRun
+          ? 'ACTIVATE SWITCHES IN ORDER 1-7 // SWITCH 3 IS BEHIND 2 // GATE OPENS AFTER 7'
+          : `RUN THROUGH ${switchPositions.length} SWITCHES // TIME YOUR JUMPS // REACH THE GATE BEFORE TIME RUNS OUT`,
       timeLimit: LEVEL_TIME_LIMITS[levelNumber],
       switches,
-      platforms: [...movingPlatforms, ...precisionPlatforms],
+      platforms: [...movingPlatforms, ...precisionPlatforms, ...ultimatePlatforms],
       stageGeometry,
-      hazards: [...hazardSpikes, ...movingHazards, ...precisionHazards],
+      hazards: [...hazardSpikes, ...movingHazards, ...precisionHazards, ...ultimateHazards],
       checkpoints,
-      walls: [...precisionWalls, {
+      walls: [...precisionWalls, ...ultimateWalls, {
         id: 'relay-finish-gate',
         x: 1170,
         y: 470,
@@ -610,6 +828,8 @@
         message = 'Gate open! Run to the finish.';
       } else if (this.level.levelNumber === 3) {
         message = 'Bulkhead open. Watch the newly deployed platform.';
+      } else if (this.level.levelNumber === 4) {
+        message = `Sequence ${switchNumber}/${this.level.switches.length} complete. Next switch unlocked.`;
       } else if (this.level.id === 'switch-runner-relay') {
         message = 'Relay shifted! Keep moving and watch your footing.';
       }
@@ -687,6 +907,7 @@
       this.scene.players = this.players;
       for (let index = 0; index < this.players.length; index += 1) {
         const player = this.players[index];
+        player.speed = player.baseSpeed * (levelNumber === 4 ? 1.08 : 1);
         player.x = index === 0 ? 70 : 125;
         player.y = 593 - player.height;
         player.groundY = 593;
@@ -731,6 +952,7 @@
         this.players[0].x = 90;
         this.players[1].x = 150;
         for (const player of this.players) {
+          player.speed = player.baseSpeed;
           player.y = 593 - player.height;
           player.groundY = 593;
           player.velocity.x = 0;

@@ -234,8 +234,12 @@
     _drawSwitch(ctx, switchObject, elapsed) {
       const accent = switchObject.activated
         ? CONFIG.THEME.primaryCyan
-        : switchObject.color || CONFIG.THEME.secondaryMagenta;
-      const pulse = 0.65 + (Math.sin(elapsed * 4 + switchObject.x) + 1) * 0.17;
+        : switchObject.locked
+          ? '#ff5577'
+          : switchObject.color || CONFIG.THEME.secondaryMagenta;
+      const pulse = switchObject.locked
+        ? 0.45
+        : 0.65 + (Math.sin(elapsed * 4 + switchObject.x) + 1) * 0.17;
       ctx.save();
       ctx.shadowColor = accent;
       ctx.shadowBlur = 18 * pulse;
@@ -255,6 +259,13 @@
       ctx.textBaseline = 'bottom';
       ctx.fillText(switchObject.label || '', switchObject.x + switchObject.width / 2, switchObject.y - 5);
       ctx.textBaseline = 'alphabetic';
+      if (switchObject.locked) {
+        ctx.fillStyle = '#ff8b9e';
+        ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.fillText('LOCKED', switchObject.x + switchObject.width / 2, switchObject.y + switchObject.height + 2);
+        ctx.textBaseline = 'alphabetic';
+      }
       if (switchObject.activationFlash > 0) {
         ctx.globalAlpha = switchObject.activationFlash / 0.6;
         ctx.lineWidth = 2;
