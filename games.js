@@ -740,6 +740,9 @@
       this.titleScreen = new TitleScreen();
       this.renderer = new GameRenderer();
       this.collisionSystem = new CollisionSystem();
+      this.settings = { soundEnabled: true };
+      this.menuSelectionIndex = 0;
+      this.confirmation = null;
       this.level = createDemoLevel();
       this.players = [
         new Player({
@@ -801,6 +804,8 @@
         throw new Error(`Game state transition "${currentState}" -> "${nextState}" is not allowed.`);
       }
       this.gameStatus.state = nextState;
+      this.menuSelectionIndex = 0;
+      this.confirmation = null;
       return true;
     }
 
@@ -1319,21 +1324,172 @@
     _startNewGame(resetScore) {
       this._prepareTrainingLevel();
       if (resetScore !== false) {
-        this.gameStatus.score = 0;
-        this.gameStatus.completedLevelSummaries = [];
-        this.gameStatus.lastLevelSummary = null;
-        this.gameStatus.awardedScoreEvents.clear();
+        this._resetRunScore();
       }
       this._beginLevelScoring();
       this.transitionTo(CONFIG.STATES.PLAYING);
     }
 
+    _resetRunScore() {
+      this.gameStatus.score = 0;
+      this.gameStatus.completedLevelSummaries = [];
+      this.gameStatus.lastLevelSummary = null;
+      this.gameStatus.currentLevelScore = null;
+      this.gameStatus.awardedScoreEvents.clear();
+    }
+
+    _startSelectedLevel(levelNumber) {
+      if (levelNumber === 1) {
+        this._startNewGame();
+        return;
+      }
+      this._resetRunScore();
+      this._startTimedLevel(levelNumber);
+    }
+
     _returnToMainMenu() {
       this._prepareTrainingLevel();
+      this.titleScreen.setPage('MAIN_MENU');
       this.gameStatus.currentLevelScore = null;
       this.gameStatus.awardedScoreEvents.clear();
       this._refreshTotalScore();
       this.transitionTo(CONFIG.STATES.MAIN_MENU);
+    }
+
+    _activateMainMenuButton(button) {
+      if (button.action === 'start') {
+        this._startNewGame();
+      } else if (button.action === 'levels') {
+        this.titleScreen.setPage('LEVELS');
+      } else if (button.action === 'controls') {
+        this.titleScreen.setPage('CONTROLS');
+      } else if (button.action === 'settings') {
+        this.titleScreen.setPage('SETTINGS');
+      } else if (button.action === 'back') {
+        this.titleScreen.setPage('MAIN_MENU');
+      } else if (button.action === 'toggle-sound') {
+        this.settings.soundEnabled = !this.settings.soundEnabled;
+      } else if (button.action === 'select-level') {
+        this._startSelectedLevel(button.levelNumber);
+      }
+    }
+
+    _getOverlayButtons() {
+      if (this.confirmation) {
+        const verb = this.confirmation.action === 'restart' ? 'RESTART' : 'QUIT';
+        return [
+          { id: 'confirm', action: 'confirm', label: `YES, ${verb}`, x: 385, y: 414, width: 240, height: 50, danger: true },
+          { id: 'cancel', action: 'cancel', label: 'CANCEL', x: 655, y: 414, width: 240, height: 50 },
+        ];
+      }
+      if (this.state === CONFIG.STATES.PAUSED) {
+        return [
+          { id: 'resume', action: 'resume', label: 'RESUME', x: 365, y: 405, width: 170, height: 50 },
+          { id: 'restart', action: 'request-restart', label: 'RESTART LEVEL', x: 555, y: 405, width: 170, height: 50, danger: true },
+          { id: 'menu', action: 'request-quit', label: 'MAIN MENU', x: 745, y: 405, width: 170, height: 50 },
+        ];
+      }
+      if (this.state === CONFIG.STATES.LEVEL_COMPLETE) {
+        return [
+          { id: 'continue', action: 'continue', label: this.level.levelNumber < 4 ? 'NEXT LEVEL' : 'CONTINUE', x: 385, y: 456, width: 240, height: 42 },
+          { id: 'menu', action: 'request-quit', label: 'MAIN MENU', x: 655, y: 456, width: 240, height: 42 },
+        ];
+      }
+      if (this.state === CONFIG.STATES.GAME_OVER) {
+        return [
+          { id: 'retry', action: 'request-restart', label: 'RETRY LEVEL', x: 385, y: 405, width: 240, height: 50, danger: true },
+          { id: 'menu', action: 'request-quit', label: 'MAIN MENU', x: 655, y: 405, width: 240, height: 50 },
+        ];
+      }
+      if (this.state === CONFIG.STATES.VICTORY) {
+        return [
+          { id: 'replay', action: 'request-restart', label: 'REPLAY LEVEL 4', x: 385, y: 456, width: 240, height: 42 },
+          { id: 'menu', action: 'request-quit', label: 'MAIN MENU', x: 655, y: 456, width: 240, height: 42 },
+        ];
+      }
+      return [];
+    }
+
+    _requestConfirmation(action) {
+      this.confirmation = {
+        action,
+        message: action === 'restart'
+          ? 'Restarting will discard this level attempt.'
+          : this.level.completed
+            ? 'Return to the main menu?'
+            : 'Leaving now will discard this level attempt.',
+      };
+      this.menuSelectionIndex = 0;
+    }
+
+    _activateOverlayButton(button) {
+      if (this.confirmation) {
+        if (button.action === 'cancel') {
+          this.confirmation = null;
+          this.menuSelectionIndex = 0;
+        } else if (button.action === 'confirm') {
+          const action = this.confirmation.action;
+          this.confirmation = null;
+          if (action === 'restart') {
+            this._retryCurrentLevel();
+          } else {
+            this._returnToMainMenu();
+          }
+        }
+        return;
+      }
+
+      if (button.action === 'resume') {
+        this.transitionTo(CONFIG.STATES.PLAYING);
+      } else if (button.action === 'request-restart') {
+        this._requestConfirmation('restart');
+      } else if (button.action === 'request-quit') {
+        this._requestConfirmation('quit');
+      } else if (button.action === 'continue') {
+        if (this.level.levelNumber >= 2 && this.level.levelNumber < 4) {
+          this._startTimedLevel(this.level.levelNumber + 1);
+        } else {
+          this._startLevelTwo();
+        }
+      }
+    }
+
+    _handleMenuNavigation(code, event) {
+      if (![CONFIG.STATES.MAIN_MENU, CONFIG.STATES.PAUSED,
+        CONFIG.STATES.LEVEL_COMPLETE, CONFIG.STATES.GAME_OVER,
+        CONFIG.STATES.VICTORY].includes(this.state)) {
+        return false;
+      }
+      const buttons = this.state === CONFIG.STATES.MAIN_MENU
+        ? this.titleScreen.getMenuButtons(this.settings)
+        : this._getOverlayButtons();
+      const isPrevious = code === 'ArrowUp' || code === 'ArrowLeft' ||
+        (code === 'Tab' && event.shiftKey);
+      const isNext = code === 'ArrowDown' || code === 'ArrowRight' ||
+        (code === 'Tab' && !event.shiftKey);
+      if (isPrevious || isNext) {
+        event.preventDefault();
+        const direction = isPrevious ? -1 : 1;
+        if (this.state === CONFIG.STATES.MAIN_MENU) {
+          this.titleScreen.moveSelection(direction, this.settings);
+        } else if (buttons.length) {
+          this.menuSelectionIndex = (this.menuSelectionIndex + direction + buttons.length) % buttons.length;
+        }
+        return true;
+      }
+      if (code === 'Enter' || code === 'Space') {
+        event.preventDefault();
+        if (this.state === CONFIG.STATES.MAIN_MENU) {
+          const button = this.titleScreen.getSelectedButton(this.settings);
+          if (button) {
+            this._activateMainMenuButton(button);
+          }
+        } else if (buttons[this.menuSelectionIndex]) {
+          this._activateOverlayButton(buttons[this.menuSelectionIndex]);
+        }
+        return true;
+      }
+      return false;
     }
 
     _startLevelTwo() {
@@ -1355,7 +1511,7 @@
       this.canvasManager.clear();
 
       if (this.state === CONFIG.STATES.MAIN_MENU) {
-        this.titleScreen.render(this.ctx);
+        this.titleScreen.render(this.ctx, this.settings);
       } else {
         this.renderer.render(
           this.ctx,
@@ -1363,7 +1519,10 @@
           this.elapsed,
           this.state === CONFIG.STATES.PAUSED,
           this.state,
-          this.getHudStatus()
+          this.getHudStatus(),
+          this._getOverlayButtons(),
+          this.menuSelectionIndex,
+          this.confirmation
         );
       }
     }
@@ -1372,70 +1531,109 @@
       const canvas = this.canvasManager.canvas;
 
       canvas.addEventListener('mousemove', (event) => {
-        if (this.state !== CONFIG.STATES.MAIN_MENU) {
-          canvas.style.cursor = 'default';
+        const point = this.canvasManager.toLogicalCoords(event.clientX, event.clientY);
+        if (this.state === CONFIG.STATES.MAIN_MENU) {
+          this.titleScreen.setPointerPosition(point, this.settings);
+          canvas.style.cursor = this.titleScreen.hoveredButtonIndex >= 0 ? 'pointer' : 'default';
           return;
         }
-        const point = this.canvasManager.toLogicalCoords(event.clientX, event.clientY);
-        this.titleScreen.setPointerPosition(point);
-        canvas.style.cursor = this.titleScreen.hoveredButton ? 'pointer' : 'default';
+        const buttons = this._getOverlayButtons();
+        const hoveredIndex = buttons.findIndex((button) =>
+          point.x >= button.x &&
+          point.x <= button.x + button.width &&
+          point.y >= button.y &&
+          point.y <= button.y + button.height
+        );
+        if (hoveredIndex >= 0) {
+          this.menuSelectionIndex = hoveredIndex;
+        }
+        canvas.style.cursor = hoveredIndex >= 0 ? 'pointer' : 'default';
       });
 
       canvas.addEventListener('click', (event) => {
-        if (this.state !== CONFIG.STATES.MAIN_MENU) {
-          return;
-        }
         this._initializeAudio();
         const point = this.canvasManager.toLogicalCoords(event.clientX, event.clientY);
-        if (this.titleScreen.isPointInStartButton(point)) {
-          this._startNewGame();
-          canvas.style.cursor = 'default';
+        if (this.state === CONFIG.STATES.MAIN_MENU) {
+          const button = this.titleScreen.getButtonAt(point, this.settings);
+          if (button) {
+            this._activateMainMenuButton(button);
+          }
+          return;
+        }
+        const buttons = this._getOverlayButtons();
+        const buttonIndex = buttons.findIndex((button) =>
+          point.x >= button.x &&
+          point.x <= button.x + button.width &&
+          point.y >= button.y &&
+          point.y <= button.y + button.height
+        );
+        if (buttonIndex >= 0) {
+          this.menuSelectionIndex = buttonIndex;
+          this._activateOverlayButton(buttons[buttonIndex]);
         }
       });
 
       window.addEventListener('keydown', (event) => {
-        if (!event.repeat) {
+        if (!event.repeat && this.settings.soundEnabled) {
           this._initializeAudio();
         }
+        if (event.repeat && (event.code === 'Enter' || event.code === 'Space')) {
+          return;
+        }
+        if (this.state === CONFIG.STATES.MAIN_MENU) {
+          if (event.code === 'Escape' && this.titleScreen.page !== 'MAIN_MENU') {
+            event.preventDefault();
+            this.titleScreen.setPage('MAIN_MENU');
+            return;
+          }
+          if (this._handleMenuNavigation(event.code, event)) {
+            return;
+          }
+          return;
+        }
+
         if (event.code === 'Escape') {
           event.preventDefault();
           if (event.repeat) {
             return;
           }
-          if (this.state === CONFIG.STATES.PLAYING) {
+          if (this.confirmation) {
+            this.confirmation = null;
+            this.menuSelectionIndex = 0;
+          } else if (this.state === CONFIG.STATES.PLAYING) {
             this.pressedKeys.clear();
             this.transitionTo(CONFIG.STATES.PAUSED);
           } else if (this.state === CONFIG.STATES.PAUSED) {
             this.transitionTo(CONFIG.STATES.PLAYING);
+          } else if ([CONFIG.STATES.LEVEL_COMPLETE, CONFIG.STATES.GAME_OVER,
+            CONFIG.STATES.VICTORY].includes(this.state)) {
+            this._requestConfirmation('quit');
           }
           return;
         }
 
-        if (this.state === CONFIG.STATES.LEVEL_COMPLETE && event.code === 'Enter') {
-          event.preventDefault();
-          if (this.level.levelNumber >= 2 && this.level.levelNumber < 4) {
-            this._startTimedLevel(this.level.levelNumber + 1);
-          } else {
-            this._startLevelTwo();
-          }
-          return;
-        }
-        if (this.state === CONFIG.STATES.VICTORY && event.code === 'Enter') {
-          event.preventDefault();
-          this._startTimedLevel(4);
-          return;
-        }
-        if (this.state === CONFIG.STATES.GAME_OVER &&
-            (event.code === 'Enter' || event.code === 'KeyR')) {
-          event.preventDefault();
-          this._retryCurrentLevel();
-          return;
-        }
-        if (event.code === 'KeyM' &&
+        if (!this.confirmation && event.code === 'KeyM' &&
             [CONFIG.STATES.PAUSED, CONFIG.STATES.LEVEL_COMPLETE,
               CONFIG.STATES.GAME_OVER, CONFIG.STATES.VICTORY].includes(this.state)) {
           event.preventDefault();
-          this._returnToMainMenu();
+          this._requestConfirmation('quit');
+          return;
+        }
+
+        if (this.confirmation && (event.code === 'KeyY' || event.code === 'KeyN')) {
+          event.preventDefault();
+          const buttons = this._getOverlayButtons();
+          this._activateOverlayButton(buttons[event.code === 'KeyY' ? 0 : 1]);
+          return;
+        }
+        if (!this.confirmation && this.state === CONFIG.STATES.GAME_OVER &&
+            event.code === 'KeyR') {
+          event.preventDefault();
+          this._requestConfirmation('restart');
+          return;
+        }
+
+        if (this._handleMenuNavigation(event.code, event)) {
           return;
         }
 
@@ -1446,15 +1644,10 @@
           }
           return;
         }
-
-        if (this.state === CONFIG.STATES.MAIN_MENU && (event.code === 'Enter' || event.code === 'Space')) {
-          event.preventDefault();
-          this._startNewGame();
-          canvas.style.cursor = 'default';
-        } else if (this.state === CONFIG.STATES.PLAYING && controlKeys.includes(event.code)) {
+        if (this.state === CONFIG.STATES.PLAYING && controlKeys.includes(event.code)) {
           event.preventDefault();
           this.pressedKeys.add(event.code);
-        } else if (this.state === CONFIG.STATES.PAUSED && controlKeys.includes(event.code)) {
+        } else if (this.state !== CONFIG.STATES.PLAYING && controlKeys.includes(event.code)) {
           event.preventDefault();
         }
       });
@@ -1469,6 +1662,9 @@
     }
 
     _initializeAudio() {
+      if (!this.settings.soundEnabled) {
+        return;
+      }
       if (!this.audioContext && window.AudioContext) {
         this.audioContext = new window.AudioContext();
         this.audioContext.resume();
@@ -1476,7 +1672,7 @@
     }
 
     _playSwitchSound() {
-      if (!this.audioContext) {
+      if (!this.settings.soundEnabled || !this.audioContext) {
         return;
       }
       const oscillator = this.audioContext.createOscillator();

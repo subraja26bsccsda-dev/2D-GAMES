@@ -8,7 +8,8 @@
    * Draws a game scene in the shared 1280x720 logical coordinate space.
    */
   class GameRenderer {
-    render(ctx, scene, elapsed, paused, gameState, hudStatus) {
+    render(ctx, scene, elapsed, paused, gameState, hudStatus,
+      overlayButtons, selectedButtonIndex, confirmation) {
       this._drawBackground(ctx, elapsed);
       this._drawFloor(ctx, elapsed);
 
@@ -56,15 +57,18 @@
       }
       this._drawHud(ctx, scene, hudStatus);
       if (gameState === CONFIG.STATES.VICTORY) {
-        this._drawVictoryOverlay(ctx, hudStatus);
+        this._drawVictoryOverlay(ctx, hudStatus, confirmation ? [] : overlayButtons, selectedButtonIndex);
       } else if (gameState === CONFIG.STATES.LEVEL_COMPLETE) {
-        this._drawCompletionOverlay(ctx, scene, hudStatus);
+        this._drawCompletionOverlay(ctx, scene, hudStatus,
+          confirmation ? [] : overlayButtons, selectedButtonIndex);
       } else if (gameState === CONFIG.STATES.GAME_OVER) {
-        this._drawFailureOverlay(ctx, scene);
+        this._drawFailureOverlay(ctx, scene, confirmation ? [] : overlayButtons, selectedButtonIndex);
+      } else if (paused) {
+        this._drawPauseOverlay(ctx, confirmation ? [] : overlayButtons, selectedButtonIndex);
       }
       this._drawTutorialPopup(ctx, scene.tutorial);
-      if (paused) {
-        this._drawPauseOverlay(ctx);
+      if (confirmation) {
+        this._drawConfirmationOverlay(ctx, confirmation, overlayButtons, selectedButtonIndex);
       }
     }
 
@@ -778,7 +782,7 @@
       ctx.restore();
     }
 
-    _drawCompletionOverlay(ctx, scene, status) {
+    _drawCompletionOverlay(ctx, scene, status, buttons, selectedButtonIndex) {
       const { WIDTH, HEIGHT, THEME } = CONFIG;
       ctx.save();
       ctx.fillStyle = 'rgba(3, 7, 17, 0.68)';
@@ -811,17 +815,11 @@
       ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(`TOTAL SCORE // ${String(status ? status.score : 0).padStart(5, '0')}`,
         WIDTH / 2, HEIGHT / 2 + 76);
-      ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(scene.levelNumber && scene.levelNumber < 4
-        ? `PRESS ENTER TO START LEVEL ${scene.levelNumber + 1}`
-        : 'PRESS ENTER TO START LEVEL 2', WIDTH / 2, HEIGHT / 2 + 112);
-      ctx.fillStyle = THEME.textMuted;
-      ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 132);
+      this._drawActionButtons(ctx, buttons, selectedButtonIndex);
       ctx.restore();
     }
 
-    _drawVictoryOverlay(ctx, status) {
+    _drawVictoryOverlay(ctx, status, buttons, selectedButtonIndex) {
       const { WIDTH, HEIGHT, THEME } = CONFIG;
       ctx.save();
       ctx.fillStyle = 'rgba(3, 7, 17, 0.72)';
@@ -852,11 +850,7 @@
       ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(`FINAL SCORE // ${String(status ? status.score : 0).padStart(5, '0')}`,
         WIDTH / 2, HEIGHT / 2 + 76);
-      ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS ENTER TO REPLAY LEVEL 4', WIDTH / 2, HEIGHT / 2 + 112);
-      ctx.fillStyle = THEME.textMuted;
-      ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 132);
+      this._drawActionButtons(ctx, buttons, selectedButtonIndex);
       ctx.restore();
     }
 
@@ -893,7 +887,7 @@
       });
     }
 
-    _drawFailureOverlay(ctx, scene) {
+    _drawFailureOverlay(ctx, scene, buttons, selectedButtonIndex) {
       const { WIDTH, HEIGHT, THEME } = CONFIG;
       ctx.save();
       ctx.fillStyle = 'rgba(3, 7, 17, 0.72)';
@@ -902,27 +896,21 @@
       ctx.strokeStyle = '#ff5577';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(WIDTH / 2 - 230, HEIGHT / 2 - 74, 460, 148, 12);
+      ctx.roundRect(WIDTH / 2 - 310, HEIGHT / 2 - 115, 620, 230, 12);
       ctx.fill();
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textPrimary;
       ctx.font = '800 34px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('TIME UP', WIDTH / 2, HEIGHT / 2 - 10);
+      ctx.fillText('GAME OVER', WIDTH / 2, HEIGHT / 2 - 55);
       ctx.fillStyle = THEME.primaryCyan;
       ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(
-        `PRESS ENTER OR R TO RETRY LEVEL ${scene.levelNumber}`,
-        WIDTH / 2,
-        HEIGHT / 2 + 30
-      );
-      ctx.fillStyle = THEME.textMuted;
-      ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 52);
+      ctx.fillText(`LEVEL ${scene.levelNumber} // TIMER EXPIRED`, WIDTH / 2, HEIGHT / 2 - 20);
+      this._drawActionButtons(ctx, buttons, selectedButtonIndex);
       ctx.restore();
     }
 
-    _drawPauseOverlay(ctx) {
+    _drawPauseOverlay(ctx, buttons, selectedButtonIndex) {
       const { WIDTH, HEIGHT, THEME } = CONFIG;
       ctx.save();
       ctx.fillStyle = 'rgba(3, 7, 17, 0.68)';
@@ -931,19 +919,71 @@
       ctx.strokeStyle = THEME.primaryCyan;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(WIDTH / 2 - 210, HEIGHT / 2 - 78, 420, 156, 12);
+      ctx.roundRect(WIDTH / 2 - 310, HEIGHT / 2 - 120, 620, 240, 12);
       ctx.fill();
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textPrimary;
       ctx.font = '800 38px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PAUSED', WIDTH / 2, HEIGHT / 2 - 10);
+      ctx.fillText('PAUSED', WIDTH / 2, HEIGHT / 2 - 55);
       ctx.fillStyle = THEME.primaryCyan;
-      ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS ESC TO RESUME', WIDTH / 2, HEIGHT / 2 + 34);
+      ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('GAME PAUSED', WIDTH / 2, HEIGHT / 2 - 20);
+      this._drawActionButtons(ctx, buttons, selectedButtonIndex);
+      ctx.restore();
+    }
+
+    _drawActionButtons(ctx, buttons, selectedButtonIndex) {
+      for (let index = 0; index < (buttons || []).length; index += 1) {
+        const button = buttons[index];
+        const selected = index === selectedButtonIndex;
+        const color = button.danger ? '#ff718d' : CONFIG.THEME.primaryCyan;
+        ctx.save();
+        ctx.fillStyle = selected ? 'rgba(0, 240, 255, 0.2)' : 'rgba(8, 14, 28, 0.94)';
+        ctx.strokeStyle = selected ? '#ffffff' : color;
+        ctx.lineWidth = selected ? 2 : 1;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = selected ? 14 : 0;
+        ctx.beginPath();
+        ctx.roundRect(button.x, button.y, button.width, button.height, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = CONFIG.THEME.textPrimary;
+        ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(button.label, button.x + button.width / 2,
+          button.y + button.height / 2, button.width - 14);
+        ctx.restore();
+      }
+    }
+
+    _drawConfirmationOverlay(ctx, confirmation, buttons, selectedButtonIndex) {
+      const { WIDTH, HEIGHT, THEME } = CONFIG;
+      const restart = confirmation.action === 'restart';
+      ctx.save();
+      ctx.fillStyle = 'rgba(3, 7, 17, 0.76)';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.fillStyle = THEME.panelBg;
+      ctx.strokeStyle = restart ? '#ff718d' : THEME.primaryCyan;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - 300, HEIGHT / 2 - 115, 600, 230, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '800 28px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(restart ? 'RESTART LEVEL?' : 'RETURN TO MAIN MENU?',
+        WIDTH / 2, HEIGHT / 2 - 50);
       ctx.fillStyle = THEME.textMuted;
+      ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(confirmation.message, WIDTH / 2, HEIGHT / 2 - 15, 520);
       ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS M TO RETURN TO MENU', WIDTH / 2, HEIGHT / 2 + 55);
+      ctx.fillText('PRESS Y TO CONFIRM // N OR ESC TO CANCEL',
+        WIDTH / 2, HEIGHT / 2 + 25);
+      this._drawActionButtons(ctx, buttons, selectedButtonIndex);
       ctx.restore();
     }
   }
