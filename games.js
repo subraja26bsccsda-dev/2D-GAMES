@@ -769,6 +769,10 @@
       this.pressedKeys = new Set();
       this.elapsed = 0;
       this.audioContext = null;
+      this.masterGain = null;
+      this.musicTimer = null;
+      this.musicNoteIndex = 0;
+      this.visualEffects = [];
       this.gameStatus = {
         state: CONFIG.STATES.MAIN_MENU,
         score: 0,
@@ -998,6 +1002,10 @@
      * @param {number} dt
      */
     update(dt) {
+      if (this.state !== CONFIG.STATES.PAUSED &&
+          this.state !== CONFIG.STATES.MAIN_MENU) {
+        this._updateVisualEffects(dt);
+      }
       if (this.state === CONFIG.STATES.MAIN_MENU) {
         this.titleScreen.update(dt);
       } else if (this.state === CONFIG.STATES.PLAYING) {
@@ -1011,6 +1019,7 @@
           }
         }
         this.level.update(dt, this.players);
+        this._updateHazardWarningSounds();
         const input = {
           left: this.pressedKeys.has('KeyA') || this.pressedKeys.has('ArrowLeft'),
           right: this.pressedKeys.has('KeyD') || this.pressedKeys.has('ArrowRight'),
@@ -1018,7 +1027,25 @@
         };
         for (const player of this.players) {
           const previousX = player.x;
+          const previousLandingEffect = player.landingEffect;
           player.update(dt, input, this.collisionSystem, this.scene);
+          if (player.jumpStarted) {
+            this._emitVisualBurst(
+              player.x + player.width / 2,
+              player.groundY - 2,
+              player.color
+            );
+            this._playTone(310, 0.16, 'sine', 0.045, 470);
+          }
+          if (player.landingEffect > previousLandingEffect) {
+            this._emitVisualBurst(
+              player.x + player.width / 2,
+              player.groundY,
+              player.color,
+              6
+            );
+            this._playTone(190, 0.12, 'triangle', 0.035, 130);
+          }
           const switchResult = this.level.processSwitchCrossings(
             player,
             previousX,
@@ -1100,6 +1127,31 @@
     _onSwitchActivated(switchObject) {
       const switchNumber = this.level.switches.indexOf(switchObject) + 1;
       const isLastSwitch = this.level.activationCount === this.level.switches.length;
+      this._emitVisualBurst(
+        switchObject.x + switchObject.width / 2,
+        switchObject.y + switchObject.height / 2,
+        switchObject.color || CONFIG.THEME.primaryCyan,
+        10
+      );
+      const targetGroups = {
+        platform: this.level.platforms,
+        obstacle: this.level.obstacles,
+        wall: this.level.walls,
+        stage: this.level.stageGeometry,
+      };
+      for (const target of switchObject.targets || []) {
+        const targetObject = (targetGroups[target.type] || []).find((item) =>
+          item.id === target.id
+        );
+        if (targetObject) {
+          this._emitVisualBurst(
+            targetObject.x + targetObject.width / 2,
+            targetObject.y + targetObject.height / 2,
+            targetObject.color || switchObject.color || CONFIG.THEME.primaryCyan,
+            6
+          );
+        }
+      }
       this._awardScore(`switch-${switchObject.id}`, 'switchPoints', 100, 'switchesActivated');
       if (this.tutorial.guided) {
         this.tutorial.switchMechanicComplete = true;
@@ -1200,6 +1252,13 @@
 
     _onCheckpointActivated(checkpoint) {
       const index = this.level.checkpoints.indexOf(checkpoint) + 1;
+      this._emitVisualBurst(
+        checkpoint.x + checkpoint.width / 2,
+        checkpoint.y + checkpoint.height / 2,
+        CONFIG.THEME.primaryCyan,
+        10
+      );
+      this._playTone(520, 0.28, 'sine', 0.055, 780);
       this._awardScore(`checkpoint-${checkpoint.id}`, 'checkpointPoints', 250,
         'checkpointsActivated');
       this.tutorial.toast = {
@@ -1240,6 +1299,10 @@
       });
       const damageAmount = touchedHazard && (touchedHazard.damage || 1);
       if (touchedHazard && player.takeDamage(damageAmount)) {
+        const impactX = player.x + player.width / 2;
+        const impactY = player.y + player.height / 2;
+        this._emitVisualBurst(impactX, impactY, '#ff4968', 12);
+        this._playTone(260, 0.24, 'sawtooth', 0.07, 110);
         const eventId = this.gameStatus.scoreEventSequence;
         this.gameStatus.scoreEventSequence += 1;
         this._penalizeScore(`damage-${eventId}`, 'damagePenalty', 75 * damageAmount, 'damageCount');
@@ -1247,6 +1310,13 @@
           this._penalizeScore(`death-${eventId}`, 'deathPenalty', 250, 'deathCount');
           player.recover();
           this.level.resetDynamicStateForRespawn(this.players);
+          this._emitVisualBurst(
+            player.x + player.width / 2,
+            player.y + player.height / 2,
+            player.color || CONFIG.THEME.primaryCyan,
+            14
+          );
+          this._playTone(420, 0.38, 'sine', 0.065, 840);
         }
       }
     }
@@ -1284,6 +1354,7 @@
       this.tutorial = this._createTutorial(false);
       this.scene.tutorial = this.tutorial;
       this.elapsed = 0;
+      this.visualEffects.length = 0;
       this.pressedKeys.clear();
       this.transitionTo(CONFIG.STATES.PLAYING);
     }
@@ -1318,6 +1389,7 @@
       this.tutorial = this._createTutorial(true);
       this.scene.tutorial = this.tutorial;
       this.elapsed = 0;
+      this.visualEffects.length = 0;
       this.pressedKeys.clear();
     }
 
@@ -1368,7 +1440,7 @@
       } else if (button.action === 'back') {
         this.titleScreen.setPage('MAIN_MENU');
       } else if (button.action === 'toggle-sound') {
-        this.settings.soundEnabled = !this.settings.soundEnabled;
+        this._setSoundEnabled(!this.settings.soundEnabled);
       } else if (button.action === 'select-level') {
         this._startSelectedLevel(button.levelNumber);
       }
@@ -1522,7 +1594,8 @@
           this.getHudStatus(),
           this._getOverlayButtons(),
           this.menuSelectionIndex,
-          this.confirmation
+          this.confirmation,
+          this.visualEffects
         );
       }
     }
@@ -1661,33 +1734,158 @@
       });
     }
 
+    _emitVisualBurst(x, y, color, particleCount) {
+      const count = particleCount === undefined ? 8 : particleCount;
+      const duration = 0.42;
+      this.visualEffects.push({
+        type: 'ring',
+        x,
+        y,
+        color,
+        size: 34,
+        life: duration,
+        duration,
+      });
+      for (let index = 0; index < count; index += 1) {
+        const angle = (Math.PI * 2 * index) / count;
+        const speed = 42 + (index % 3) * 18;
+        const particleLife = 0.3 + (index % 2) * 0.08;
+        this.visualEffects.push({
+          type: 'spark',
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 16,
+          color,
+          size: 2 + (index % 3),
+          life: particleLife,
+          duration: particleLife,
+        });
+      }
+      if (this.visualEffects.length > 72) {
+        this.visualEffects.splice(0, this.visualEffects.length - 72);
+      }
+    }
+
+    _updateVisualEffects(dt) {
+      for (let index = this.visualEffects.length - 1; index >= 0; index -= 1) {
+        const effect = this.visualEffects[index];
+        effect.life -= dt;
+        if (effect.life <= 0) {
+          this.visualEffects.splice(index, 1);
+          continue;
+        }
+        if (effect.type === 'spark') {
+          effect.x += effect.vx * dt;
+          effect.y += effect.vy * dt;
+          effect.vy += 90 * dt;
+        }
+      }
+    }
+
+    _updateHazardWarningSounds() {
+      for (const hazard of this.level.hazards || []) {
+        if (hazard.warning && !hazard.warningSoundActive) {
+          this._playTone(880, 0.11, 'square', 0.018, 660);
+          hazard.warningSoundActive = true;
+        } else if (!hazard.warning) {
+          hazard.warningSoundActive = false;
+        }
+      }
+    }
+
+    _setSoundEnabled(enabled) {
+      this.settings.soundEnabled = enabled;
+      if (!enabled) {
+        if (this.musicTimer !== null) {
+          window.clearInterval(this.musicTimer);
+          this.musicTimer = null;
+        }
+        if (this.masterGain && this.audioContext) {
+          this.masterGain.gain.setTargetAtTime(
+            0,
+            this.audioContext.currentTime,
+            0.025
+          );
+        }
+        return;
+      }
+      this._initializeAudio();
+    }
+
     _initializeAudio() {
       if (!this.settings.soundEnabled) {
         return;
       }
-      if (!this.audioContext && window.AudioContext) {
-        this.audioContext = new window.AudioContext();
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!this.audioContext && AudioContextClass) {
+        this.audioContext = new AudioContextClass();
+        this.masterGain = this.audioContext.createGain();
+        this.masterGain.gain.value = 0.3;
+        this.masterGain.connect(this.audioContext.destination);
+      }
+      if (!this.audioContext) {
+        return;
+      }
+      if (this.audioContext.state === 'suspended') {
         this.audioContext.resume();
       }
+      this.masterGain.gain.setTargetAtTime(
+        0.3,
+        this.audioContext.currentTime,
+        0.025
+      );
+      this._startBackgroundMusic();
     }
 
-    _playSwitchSound() {
-      if (!this.settings.soundEnabled || !this.audioContext) {
+    _startBackgroundMusic() {
+      if (this.musicTimer !== null || !this.audioContext) {
+        return;
+      }
+      const notes = [220, 330, 392, 330, 247, 370, 440, 370];
+      const playNextNote = () => {
+        if (!this.settings.soundEnabled) {
+          return;
+        }
+        const note = notes[this.musicNoteIndex % notes.length];
+        this.musicNoteIndex += 1;
+        this._playTone(note, 0.5, 'sine', 0.055, note * 0.985);
+      };
+      playNextNote();
+      this.musicTimer = window.setInterval(playNextNote, 650);
+    }
+
+    _playTone(startFrequency, duration, waveform, volume, endFrequency) {
+      if (!this.settings.soundEnabled || !this.audioContext || !this.masterGain) {
         return;
       }
       const oscillator = this.audioContext.createOscillator();
-      const gain = this.audioContext.createGain();
+      const envelope = this.audioContext.createGain();
       const now = this.audioContext.currentTime;
-      oscillator.type = 'triangle';
-      oscillator.frequency.setValueAtTime(660, now);
-      oscillator.frequency.exponentialRampToValueAtTime(990, now + 0.09);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-      oscillator.connect(gain);
-      gain.connect(this.audioContext.destination);
+      const fadeIn = Math.min(0.025, duration * 0.2);
+      oscillator.type = waveform;
+      oscillator.frequency.setValueAtTime(startFrequency, now);
+      if (endFrequency > 0 && endFrequency !== startFrequency) {
+        oscillator.frequency.exponentialRampToValueAtTime(
+          endFrequency,
+          now + duration
+        );
+      }
+      envelope.gain.setValueAtTime(0.0001, now);
+      envelope.gain.exponentialRampToValueAtTime(volume, now + fadeIn);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      oscillator.connect(envelope);
+      envelope.connect(this.masterGain);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        envelope.disconnect();
+      };
       oscillator.start(now);
-      oscillator.stop(now + 0.19);
+      oscillator.stop(now + duration + 0.01);
+    }
+
+    _playSwitchSound() {
+      this._playTone(660, 0.19, 'triangle', 0.1, 990);
     }
   }
 

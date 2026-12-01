@@ -9,7 +9,7 @@
    */
   class GameRenderer {
     render(ctx, scene, elapsed, paused, gameState, hudStatus,
-      overlayButtons, selectedButtonIndex, confirmation) {
+      overlayButtons, selectedButtonIndex, confirmation, visualEffects) {
       this._drawBackground(ctx, elapsed);
       this._drawFloor(ctx, elapsed);
 
@@ -55,6 +55,7 @@
       for (const player of scene.players) {
         this._drawPlayer(ctx, player);
       }
+      this._drawVisualEffects(ctx, visualEffects);
       this._drawHud(ctx, scene, hudStatus);
       if (gameState === CONFIG.STATES.VICTORY) {
         this._drawVictoryOverlay(ctx, hudStatus, confirmation ? [] : overlayButtons, selectedButtonIndex);
@@ -231,6 +232,31 @@
       ctx.restore();
     }
 
+    _drawVisualEffects(ctx, effects) {
+      if (!effects || effects.length === 0) {
+        return;
+      }
+      ctx.save();
+      for (const effect of effects) {
+        const progress = 1 - effect.life / effect.duration;
+        const alpha = Math.max(0, 1 - progress);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = effect.color;
+        ctx.fillStyle = effect.color;
+        if (effect.type === 'ring') {
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(effect.x, effect.y, 5 + progress * effect.size, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(effect.x, effect.y, Math.max(0.5, effect.size * alpha), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     _drawFinishGate(ctx, gate, activationCount, switchCount) {
       const open = activationCount >= switchCount;
       const accent = open ? CONFIG.THEME.primaryCyan : CONFIG.THEME.secondaryMagenta;
@@ -341,6 +367,19 @@
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      if (obstacle.transformFlash > 0) {
+        ctx.globalAlpha = obstacle.transformFlash / 0.55;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.shadowColor = accent;
+        ctx.shadowBlur = 18 * (obstacle.transformFlash / 0.55);
+        ctx.strokeRect(
+          obstacle.x - 2,
+          obstacle.y - 2,
+          obstacle.width + 4,
+          obstacle.height + 4
+        );
+      }
       ctx.restore();
     }
 
@@ -360,6 +399,13 @@
       ctx.lineWidth = 2;
       ctx.fillRect(wall.x, wall.y, wall.width, wall.height);
       ctx.strokeRect(wall.x, wall.y, wall.width, wall.height);
+      if (wall.transformFlash > 0) {
+        ctx.globalAlpha = wall.transformFlash / 0.55;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.shadowBlur = 18 * (wall.transformFlash / 0.55);
+        ctx.strokeRect(wall.x - 2, wall.y - 2, wall.width + 4, wall.height + 4);
+      }
       ctx.restore();
     }
 
@@ -437,6 +483,20 @@
           hazard.width + 8,
           hazard.height + 8
         );
+        const markerX = hazard.x + hazard.width / 2;
+        const markerY = Math.max(26, hazard.y - 12);
+        ctx.fillStyle = '#fff2a6';
+        ctx.beginPath();
+        ctx.moveTo(markerX, markerY - 7);
+        ctx.lineTo(markerX + 7, markerY + 6);
+        ctx.lineTo(markerX - 7, markerY + 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#241526';
+        ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', markerX, markerY + 1);
       }
       ctx.restore();
     }
@@ -471,8 +531,15 @@
       const bob = running ? Math.abs(Math.sin(phase * 12)) * 2 : Math.sin(phase * 3) * 1.5;
       const legSwing = running ? Math.sin(phase * 12) * 5 : jumping ? 3 : 0;
       const armSwing = running ? Math.sin(phase * 12) * 6 : jumping ? -5 : 0;
+      const landingProgress = player.landingEffect > 0
+        ? 1 - player.landingEffect / player.landingEffectDuration
+        : 0;
+      const landingSquash = Math.sin(landingProgress * Math.PI) * 0.09;
 
       ctx.save();
+      ctx.translate(player.x + player.width / 2, player.groundY);
+      ctx.scale(1 + landingSquash * 0.6, 1 - landingSquash);
+      ctx.translate(-(player.x + player.width / 2), -player.groundY);
       ctx.globalAlpha = jumping ? 0.42 : 0.72;
       ctx.fillStyle = '#030711';
       ctx.beginPath();
@@ -509,6 +576,18 @@
       ctx.translate(-(player.x + player.width / 2), 0);
 
       const top = player.y + bob;
+      if (running) {
+        ctx.globalAlpha = Math.min(0.45, Math.abs(player.velocity.x) / 700);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(player.x + 7, top + 39);
+        ctx.lineTo(player.x - 13, top + 39);
+        ctx.moveTo(player.x + 13, top + 50);
+        ctx.lineTo(player.x - 5, top + 50);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       ctx.shadowColor = accent;
       ctx.shadowBlur = 14;
       ctx.fillStyle = '#eaf5ff';

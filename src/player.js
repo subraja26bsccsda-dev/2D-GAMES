@@ -57,6 +57,7 @@
     update(dt, input, collisionSystem, level) {
       this.invulnerabilityTimer = Math.max(0, this.invulnerabilityTimer - dt);
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      this.jumpStarted = false;
       const direction = Number(input.right) - Number(input.left);
       if (direction !== 0) {
         this.facing = direction;
@@ -76,6 +77,7 @@
       if (jumpPressed && this.isGrounded) {
         this.velocity.y = -this.jumpForce;
         this.isGrounded = false;
+        this.jumpStarted = true;
       }
 
       this.landingEffect = Math.max(0, this.landingEffect - dt);
