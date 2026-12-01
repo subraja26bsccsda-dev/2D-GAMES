@@ -196,18 +196,21 @@
       [
         { type: 'wall', id: 'ultimate-bulkhead-3', action: 'disable' },
         { type: 'platform', id: 'ultimate-narrow-2', action: 'enable', duration: 0.18 },
+        { type: 'platform', id: 'ultimate-route-bridge-west', action: 'enable', duration: 0.18 },
         { type: 'hazard', id: 'ultimate-moving-spike-1', action: 'disable' },
         { type: 'hazard', id: 'ultimate-cross-block', action: 'enable', warningDuration: 0.65 },
       ],
       [
         { type: 'wall', id: 'ultimate-bulkhead-4', action: 'disable' },
         { type: 'platform', id: 'ultimate-disappearing-2', action: 'enable', duration: 0.18 },
+        { type: 'platform', id: 'ultimate-route-bridge-center', action: 'enable', duration: 0.18 },
         { type: 'hazard', id: 'ultimate-cross-block', action: 'disable' },
         { type: 'hazard', id: 'ultimate-time-trap', action: 'enable', warningDuration: 0.65 },
       ],
       [
         { type: 'wall', id: 'ultimate-bulkhead-5', action: 'disable' },
         { type: 'platform', id: 'ultimate-narrow-3', action: 'enable', duration: 0.18 },
+        { type: 'platform', id: 'ultimate-route-bridge-east', action: 'enable', duration: 0.18 },
         { type: 'hazard', id: 'ultimate-time-trap', action: 'disable' },
         { type: 'hazard', id: 'ultimate-moving-spike-2', action: 'enable', warningDuration: 0.55 },
       ],
@@ -340,6 +343,39 @@
           enabled: false,
           color: CONFIG.THEME.secondaryMagenta,
         },
+        {
+          id: 'ultimate-route-bridge-west',
+          type: 'static',
+          x: 394,
+          y: 470,
+          width: 96,
+          height: 14,
+          oneWay: true,
+          enabled: false,
+          color: CONFIG.THEME.primaryCyan,
+        },
+        {
+          id: 'ultimate-route-bridge-center',
+          type: 'static',
+          x: 680,
+          y: 470,
+          width: 96,
+          height: 14,
+          oneWay: true,
+          enabled: false,
+          color: CONFIG.THEME.secondaryMagenta,
+        },
+        {
+          id: 'ultimate-route-bridge-east',
+          type: 'static',
+          x: 955,
+          y: 470,
+          width: 100,
+          height: 14,
+          oneWay: true,
+          enabled: false,
+          color: '#76a8ff',
+        },
       ]
       : [];
     const precisionWalls = precisionRun
@@ -372,7 +408,7 @@
         type: 'stage',
         id: stageGeometry[index].id,
         action: 'move',
-        duration: 0.65,
+        duration: ultimateRun ? 0.16 : 0.65,
         transform: {
           x: x - 112,
           y: stageY[index],
@@ -619,23 +655,40 @@
       instructions: precisionRun
         ? 'TIME EACH JUMP // USE SWITCHES TO OPEN BULKHEADS // DISAPPEARING PLATFORMS RESET'
         : ultimateRun
-          ? 'ACTIVATE SWITCHES IN ORDER 1-7 // SWITCH 3 IS BEHIND 2 // GATE OPENS AFTER 7'
+          ? 'ORDER 1-7 // SWITCH 3 BEHIND 2 // WRONG PICK RESETS ROUTE (-1.5s)'
           : `RUN THROUGH ${switchPositions.length} SWITCHES // TIME YOUR JUMPS // REACH THE GATE BEFORE TIME RUNS OUT`,
       timeLimit: LEVEL_TIME_LIMITS[levelNumber],
       switches,
+      switchPuzzle: ultimateRun
+        ? {
+          sequence: switches.map((switchObject) => switchObject.id),
+          passThrough: [{
+            switchId: 'relay-switch-3',
+            whileExpected: 'relay-switch-2',
+            direction: 'right',
+          }],
+          resetOnWrongActivation: true,
+          wrongActivationPenaltySeconds: 1.5,
+        }
+        : null,
       platforms: [...movingPlatforms, ...precisionPlatforms, ...ultimatePlatforms],
       stageGeometry,
       hazards: [...hazardSpikes, ...movingHazards, ...precisionHazards, ...ultimateHazards],
       checkpoints,
       walls: [...precisionWalls, ...ultimateWalls, {
         id: 'relay-finish-gate',
-        x: 1170,
+        x: ultimateRun ? 1200 : 1170,
         y: 470,
         width: 20,
         height: 123,
         color: CONFIG.THEME.secondaryMagenta,
       }],
-      finishGate: { x: 1170, y: 470, width: 78, height: 123 },
+      finishGate: {
+        x: ultimateRun ? 1200 : 1170,
+        y: 470,
+        width: ultimateRun ? 68 : 78,
+        height: 123,
+      },
     });
   };
 
@@ -745,12 +798,16 @@
         for (const player of this.players) {
           const previousX = player.x;
           player.update(dt, input, this.collisionSystem, this.scene);
-          const activatedSwitches = this.level.processSwitchCrossings(
+          const switchResult = this.level.processSwitchCrossings(
             player,
             previousX,
             this.players
           );
-          for (const switchObject of activatedSwitches) {
+          if (switchResult.incorrect) {
+            this._handleIncorrectSwitch(switchResult.incorrect);
+            break;
+          }
+          for (const switchObject of switchResult.activated) {
             this._playSwitchSound();
             this._onSwitchActivated(switchObject);
           }
@@ -829,7 +886,12 @@
       } else if (this.level.levelNumber === 3) {
         message = 'Bulkhead open. Watch the newly deployed platform.';
       } else if (this.level.levelNumber === 4) {
-        message = `Sequence ${switchNumber}/${this.level.switches.length} complete. Next switch unlocked.`;
+        const nextSwitch = this.level.switches.find((item) =>
+          item.id === this.level.getNextSwitchId()
+        );
+        message = `Correct ${switchNumber}/${this.level.switches.length}. ${
+          nextSwitch ? `Next: switch ${nextSwitch.label}.` : 'Sequence complete.'
+        }`;
       } else if (this.level.id === 'switch-runner-relay') {
         message = 'Relay shifted! Keep moving and watch your footing.';
       }
@@ -838,6 +900,60 @@
         message,
       };
       this.tutorial.toastTimer = 2.8;
+    }
+
+    _handleIncorrectSwitch(incorrect) {
+      const puzzle = this.level.switchPuzzle;
+      if (!puzzle) {
+        return;
+      }
+
+      const actualNumber = this.level.switches.indexOf(incorrect.switchObject) + 1;
+      const expectedSwitch = this.level.switches.find((item) =>
+        item.id === incorrect.expectedSwitchId
+      );
+      const penalty = puzzle.wrongActivationPenaltySeconds;
+      if (puzzle.resetOnWrongActivation) {
+        this.level.resetSwitchPuzzle();
+        for (let index = 0; index < this.players.length; index += 1) {
+          const player = this.players[index];
+          player.x = index === 0 ? 70 : 125;
+          player.y = 593 - player.height;
+          player.groundY = 593;
+          player.velocity.x = 0;
+          player.velocity.y = 0;
+          player.isGrounded = true;
+          player.groundPlatformId = null;
+          player.jumpHeld = false;
+          player.state = 'idle';
+          player.landingEffect = 0;
+          player.safePosition = { x: player.x, y: player.y, groundY: 593 };
+          player.checkpointId = null;
+          player.invulnerabilityTimer = Math.max(player.invulnerabilityTimer, 0.75);
+        }
+        this.pressedKeys.clear();
+      }
+
+      if (this.level.timeRemaining !== null) {
+        this.level.timeRemaining = Math.max(0, this.level.timeRemaining - penalty);
+      }
+      this.tutorial.toast = {
+        title: puzzle.resetOnWrongActivation
+          ? 'WRONG SWITCH // PUZZLE RESET'
+          : 'WRONG SWITCH',
+        message: `Switch ${actualNumber} was out of order. ${
+          expectedSwitch ? `Switch ${expectedSwitch.label} is next. ` : ''
+        }${puzzle.resetOnWrongActivation ? 'Route restored. ' : ''}${
+          penalty > 0 ? `-${penalty}s.` : ''
+        }`,
+        type: 'error',
+      };
+      this.tutorial.toastTimer = 2.8;
+
+      if (this.level.timeRemaining === 0) {
+        this.state = CONFIG.STATES.FAILED;
+        this.pressedKeys.clear();
+      }
     }
 
     _updatePlayerCheckpoint(player) {

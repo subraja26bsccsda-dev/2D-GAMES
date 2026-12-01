@@ -234,9 +234,11 @@
     _drawSwitch(ctx, switchObject, elapsed) {
       const accent = switchObject.activated
         ? CONFIG.THEME.primaryCyan
-        : switchObject.locked
-          ? '#ff5577'
-          : switchObject.color || CONFIG.THEME.secondaryMagenta;
+        : switchObject.nextInSequence
+          ? '#ffd166'
+          : switchObject.locked
+            ? '#ff5577'
+            : switchObject.color || CONFIG.THEME.secondaryMagenta;
       const pulse = switchObject.locked
         ? 0.45
         : 0.65 + (Math.sin(elapsed * 4 + switchObject.x) + 1) * 0.17;
@@ -259,11 +261,15 @@
       ctx.textBaseline = 'bottom';
       ctx.fillText(switchObject.label || '', switchObject.x + switchObject.width / 2, switchObject.y - 5);
       ctx.textBaseline = 'alphabetic';
-      if (switchObject.locked) {
-        ctx.fillStyle = '#ff8b9e';
+      if (switchObject.locked || switchObject.nextInSequence) {
+        ctx.fillStyle = switchObject.locked ? '#ff8b9e' : '#ffd166';
         ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
         ctx.textBaseline = 'top';
-        ctx.fillText('LOCKED', switchObject.x + switchObject.width / 2, switchObject.y + switchObject.height + 2);
+        ctx.fillText(
+          switchObject.locked ? 'LOCKED' : 'NEXT',
+          switchObject.x + switchObject.width / 2,
+          switchObject.y + switchObject.height + 2
+        );
         ctx.textBaseline = 'alphabetic';
       }
       if (switchObject.activationFlash > 0) {
@@ -552,6 +558,9 @@
         ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
         ctx.fillText(scene.instructions, 42, 105, 622);
       }
+      if (scene.switchPuzzle) {
+        this._drawSwitchSequence(ctx, scene);
+      }
 
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
@@ -597,6 +606,53 @@
       ctx.restore();
     }
 
+    _drawSwitchSequence(ctx, scene) {
+      const { sequence } = scene.switchPuzzle;
+      const panelX = 28;
+      const panelY = 132;
+      const panelWidth = 450;
+      const panelHeight = 36;
+      ctx.fillStyle = 'rgba(5, 10, 22, 0.88)';
+      ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
+      ctx.strokeStyle = CONFIG.THEME.panelBorder;
+      ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = CONFIG.THEME.textMuted;
+      ctx.fillText('ORDER', panelX + 12, panelY + panelHeight / 2);
+
+      const chipX = panelX + 86;
+      const chipWidth = 28;
+      const chipStep = 48;
+      sequence.forEach((switchId, index) => {
+        const switchObject = scene.switches.find((item) => item.id === switchId);
+        const x = chipX + index * chipStep;
+        const color = switchObject && switchObject.activated
+          ? CONFIG.THEME.primaryCyan
+          : index === scene.activationCount
+            ? '#ffd166'
+            : '#ff718d';
+        ctx.fillStyle = 'rgba(9, 19, 37, 0.95)';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(x, panelY + 8, chipWidth, 20, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(switchObject ? switchObject.label : '?', x + chipWidth / 2, panelY + 18);
+        if (index < sequence.length - 1) {
+          ctx.fillStyle = CONFIG.THEME.textMuted;
+          ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+          ctx.fillText('>', x + 38, panelY + 18);
+        }
+      });
+      ctx.textBaseline = 'alphabetic';
+    }
+
     _drawTutorialPopup(ctx, tutorial) {
       if (!tutorial) {
         return;
@@ -612,9 +668,12 @@
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = 'rgba(5, 10, 22, 0.9)';
-      ctx.strokeStyle = tutorial.toastTimer > 0
-        ? CONFIG.THEME.primaryCyan
-        : CONFIG.THEME.panelBorder;
+      const isErrorToast = tutorial.toastTimer > 0 && tutorial.toast.type === 'error';
+      ctx.strokeStyle = isErrorToast
+        ? '#ff5577'
+        : tutorial.toastTimer > 0
+          ? CONFIG.THEME.primaryCyan
+          : CONFIG.THEME.panelBorder;
       ctx.lineWidth = 2;
       ctx.shadowColor = ctx.strokeStyle;
       ctx.shadowBlur = 12;
@@ -624,9 +683,11 @@
       ctx.stroke();
       ctx.shadowBlur = 0;
       ctx.textAlign = 'left';
-      ctx.fillStyle = tutorial.toastTimer > 0
-        ? CONFIG.THEME.primaryCyan
-        : CONFIG.THEME.textPrimary;
+      ctx.fillStyle = isErrorToast
+        ? '#ff8b9e'
+        : tutorial.toastTimer > 0
+          ? CONFIG.THEME.primaryCyan
+          : CONFIG.THEME.textPrimary;
       ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(popup.title, 44, 108);
       ctx.fillStyle = CONFIG.THEME.textMuted;

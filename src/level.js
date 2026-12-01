@@ -443,6 +443,7 @@
       walls,
       stageGeometry,
       switches,
+      switchPuzzle,
       hazards,
       checkpoints,
       finishGate,
@@ -487,6 +488,23 @@
         targets: item.targets || [],
       }));
       this.activationCount = this.switches.filter((item) => item.activated).length;
+      this.switchPuzzle = switchPuzzle
+        ? {
+          ...switchPuzzle,
+          sequence: Array.isArray(switchPuzzle.sequence)
+            ? switchPuzzle.sequence.slice()
+            : switchPuzzle.sequence,
+          passThrough: Array.isArray(switchPuzzle.passThrough)
+            ? switchPuzzle.passThrough.map((rule) => ({ ...rule }))
+            : switchPuzzle.passThrough || [],
+          resetOnWrongActivation: switchPuzzle.resetOnWrongActivation !== false,
+          wrongActivationPenaltySeconds: switchPuzzle.wrongActivationPenaltySeconds === undefined
+            ? 0
+            : switchPuzzle.wrongActivationPenaltySeconds,
+        }
+        : null;
+      this._validateSwitchPuzzle();
+      this._updateSwitchPuzzleState();
       this.finishGate = finishGate ? { ...finishGate } : null;
       if (this.finishGate &&
           (![this.finishGate.x, this.finishGate.y, this.finishGate.width, this.finishGate.height]
@@ -501,6 +519,155 @@
         throw new Error('Level countdown must be a positive number of seconds.');
       }
       this.timeRemaining = this.timeLimit;
+      this.initialSwitchPuzzleState = this.switchPuzzle
+        ? this._captureSwitchPuzzleState()
+        : null;
+    }
+
+    _validateSwitchPuzzle() {
+      if (!this.switchPuzzle) {
+        return;
+      }
+
+      const { sequence, resetOnWrongActivation, wrongActivationPenaltySeconds } =
+        this.switchPuzzle;
+      const switchIds = this.switches.map((switchObject) => switchObject.id);
+      if (!Array.isArray(sequence) ||
+          sequence.length !== this.switches.length ||
+          new Set(switchIds).size !== switchIds.length ||
+          new Set(sequence).size !== sequence.length ||
+          sequence.some((switchId) =>
+            typeof switchId !== 'string' ||
+            switchId.trim() === '' ||
+            !switchIds.includes(switchId)
+          )) {
+        throw new Error('Switch puzzle sequence must contain every switch exactly once.');
+      }
+      if (!Number.isFinite(wrongActivationPenaltySeconds) ||
+          wrongActivationPenaltySeconds < 0 ||
+          (!resetOnWrongActivation && wrongActivationPenaltySeconds === 0)) {
+        throw new Error('Switch puzzle mistakes require a reset or a positive time penalty.');
+      }
+      if (this.activationCount !== 0) {
+        throw new Error('Switch puzzle sequences must start with all switches inactive.');
+      }
+
+      const sequencePositions = new Map(
+        sequence.map((switchId, index) => [switchId, index])
+      );
+      if (!Array.isArray(this.switchPuzzle.passThrough)) {
+        throw new Error('Switch puzzle pass-through rules must be an array.');
+      }
+      for (const rule of this.switchPuzzle.passThrough) {
+        const switchPosition = rule && sequencePositions.get(rule.switchId);
+        const expectedPosition = rule && sequencePositions.get(rule.whileExpected);
+        if (switchPosition === undefined ||
+            expectedPosition === undefined ||
+            switchPosition <= expectedPosition ||
+            !['left', 'right'].includes(rule.direction)) {
+          throw new Error('Switch puzzle pass-through rules must describe a later switch and direction.');
+        }
+      }
+      for (const switchObject of this.switches) {
+        const switchPosition = sequencePositions.get(switchObject.id);
+        if (switchObject.requires !== undefined && !Array.isArray(switchObject.requires)) {
+          throw new Error(`Switch "${switchObject.id}" requirements must be an array.`);
+        }
+        if (!Array.isArray(switchObject.targets)) {
+          throw new Error(`Switch "${switchObject.id}" targets must be an array.`);
+        }
+        for (const requiredId of switchObject.requires || []) {
+          const requiredPosition = sequencePositions.get(requiredId);
+          if (requiredPosition === undefined || requiredPosition >= switchPosition) {
+            throw new Error(
+              `Switch "${switchObject.id}" requires a switch that is not earlier in its sequence.`
+            );
+          }
+        }
+        for (const target of switchObject.targets) {
+          if (!target || typeof target.type !== 'string' || typeof target.id !== 'string') {
+            throw new Error(`Switch "${switchObject.id}" contains an invalid target.`);
+          }
+          const targetsByType = {
+            platform: this.platforms,
+            obstacle: this.obstacles,
+            wall: this.walls,
+            stage: this.stageGeometry,
+            hazard: this.hazards,
+          };
+          if (!targetsByType[target.type] ||
+              !targetsByType[target.type].some((object) => object.id === target.id)) {
+            throw new Error(
+              `Switch "${switchObject.id}" references an unavailable target "${target.type}:${target.id}".`
+            );
+          }
+        }
+      }
+    }
+
+    _updateSwitchPuzzleState() {
+      const nextSwitchId = this.getNextSwitchId();
+      for (const switchObject of this.switches) {
+        const requirementsMet = !switchObject.requires ||
+          switchObject.requires.every((requiredId) =>
+            this.switches.some((item) => item.id === requiredId && item.activated)
+          );
+        switchObject.nextInSequence = Boolean(
+          this.switchPuzzle && switchObject.id === nextSwitchId
+        );
+        switchObject.locked = !switchObject.activated && (
+          !requirementsMet ||
+          Boolean(this.switchPuzzle && switchObject.id !== nextSwitchId)
+        );
+      }
+    }
+
+    getNextSwitchId() {
+      return this.switchPuzzle
+        ? this.switchPuzzle.sequence[this.activationCount] || null
+        : null;
+    }
+
+    _captureSwitchPuzzleState() {
+      const objects = [
+        ...this.platforms,
+        ...this.hazards,
+        ...this.obstacles,
+        ...this.walls,
+        ...this.stageGeometry,
+      ];
+      const capture = (object) => ({ object, state: { ...object } });
+      return {
+        objects: objects.map(capture),
+        switches: this.switches.map(capture),
+        checkpoints: this.checkpoints.map(capture),
+      };
+    }
+
+    _restoreSwitchPuzzleObjects(snapshots) {
+      for (const { object, state } of snapshots) {
+        for (const key of Object.keys(object)) {
+          if (!Object.prototype.hasOwnProperty.call(state, key)) {
+            delete object[key];
+          }
+        }
+        Object.assign(object, state);
+      }
+    }
+
+    resetSwitchPuzzle() {
+      if (!this.switchPuzzle || !this.initialSwitchPuzzleState) {
+        return false;
+      }
+
+      const initialState = this.initialSwitchPuzzleState;
+      this._restoreSwitchPuzzleObjects(initialState.objects);
+      this._restoreSwitchPuzzleObjects(initialState.switches);
+      this._restoreSwitchPuzzleObjects(initialState.checkpoints);
+      this.activationCount = 0;
+      this.completed = false;
+      this._updateSwitchPuzzleState();
+      return true;
     }
 
     update(dt, players) {
@@ -561,19 +728,12 @@
      * A switch is one-shot by default and cannot activate again after crossing.
      * @param {object} player
      * @param {number} previousX
-     * @returns {Array<object>}
+     * @returns {{ activated: Array<object>, incorrect: object|null }}
      */
     processSwitchCrossings(player, previousX, players) {
-      const activated = [];
+      const result = { activated: [], incorrect: null };
       for (const switchObject of this.switches) {
-        const requirementsMet = !switchObject.requires ||
-          switchObject.requires.every((requiredId) =>
-            this.switches.some((item) => item.id === requiredId && item.activated)
-          );
-        switchObject.locked = !requirementsMet && !switchObject.activated;
-        if (switchObject.activated ||
-            switchObject.enabled === false ||
-            !requirementsMet) {
+        if (switchObject.activated || switchObject.enabled === false) {
           continue;
         }
 
@@ -592,15 +752,41 @@
           player.y < triggerY + triggerHeight &&
           player.y + player.height > triggerY;
 
-        if ((crossedRight || crossedLeft) && intersectsVertically) {
-          switchObject.activated = true;
-          switchObject.activationFlash = 0.6;
-          this.activationCount += 1;
-          this._applySwitchTargets(switchObject.targets, players || [player]);
-          activated.push(switchObject);
+        if (!(crossedRight || crossedLeft) || !intersectsVertically) {
+          continue;
         }
+
+        const requirementsMet = !switchObject.requires ||
+          switchObject.requires.every((requiredId) =>
+            this.switches.some((item) => item.id === requiredId && item.activated)
+          );
+        const expectedSwitchId = this.getNextSwitchId();
+        if (this.switchPuzzle &&
+            (switchObject.id !== expectedSwitchId || !requirementsMet)) {
+          const direction = crossedRight ? 'right' : 'left';
+          const mayPassThrough = this.switchPuzzle.passThrough.some((rule) =>
+            rule.switchId === switchObject.id &&
+            rule.whileExpected === expectedSwitchId &&
+            rule.direction === direction
+          );
+          if (mayPassThrough) {
+            continue;
+          }
+          result.incorrect = { switchObject, expectedSwitchId };
+          break;
+        }
+        if (!requirementsMet) {
+          continue;
+        }
+
+        switchObject.activated = true;
+        switchObject.activationFlash = 0.6;
+        this.activationCount += 1;
+        this._applySwitchTargets(switchObject.targets, players || [player]);
+        this._updateSwitchPuzzleState();
+        result.activated.push(switchObject);
       }
-      return activated;
+      return result;
     }
 
     _applySwitchTargets(targets, players) {
