@@ -9,6 +9,10 @@
    * Reusable AABB collision queries and axis-separated movement resolution.
    */
   class CollisionSystem {
+    constructor() {
+      this.levelSolidCache = new WeakMap();
+    }
+
     static intersects(a, b) {
       return (
         a.x < b.x + b.width &&
@@ -50,48 +54,62 @@
       } else {
         this._moveVertically(body, body.velocity.y * dt, solids);
       }
-      body.touchingSwitches = (level.switches || []).filter((item) =>
-        CollisionSystem.intersects(body, item)
-      );
+      const touchingSwitches = body.touchingSwitches || (body.touchingSwitches = []);
+      touchingSwitches.length = 0;
+      for (const switchObject of level.switches || []) {
+        if (CollisionSystem.intersects(body, switchObject)) {
+          touchingSwitches.push(switchObject);
+        }
+      }
     }
 
     _getSolids(level) {
-      const solids = [];
-      if (level.floor) {
-        solids.push({ ...level.floor, id: level.floor.id || 'level-floor', dx: 0, dy: 0 });
-      }
-      const activePlatforms = (level.platforms || []).filter((platform) =>
-        platform.enabled !== false && !platform.destroyed
-      ).map((platform) => this._withCollisionBounds(platform));
-      const activeGeometry = (items) => (items || []).filter((item) =>
-        item.enabled !== false && !item.destroyed
-      ).map((item) => this._withCollisionBounds(item));
-      for (const group of [
-        activePlatforms,
-        activeGeometry(level.obstacles),
-        activeGeometry(level.walls),
-        activeGeometry(level.stageGeometry),
-      ]) {
-        if (group) {
-          solids.push(...group);
+      let cache = this.levelSolidCache.get(level);
+      if (!cache) {
+        const sources = [];
+        if (level.floor) {
+          sources.push(level.floor);
         }
+        sources.push(
+          ...(level.platforms || []),
+          ...(level.obstacles || []),
+          ...(level.walls || []),
+          ...(level.stageGeometry || [])
+        );
+        cache = {
+          records: sources.map((source) => ({ source, bounds: {} })),
+          active: [],
+        };
+        this.levelSolidCache.set(level, cache);
       }
-      return solids;
-    }
 
-    _withCollisionBounds(object) {
-      const bounds = SwitchRunner.LevelLayout.getCollisionBounds(object);
-      return {
-        ...bounds,
-        id: object.id,
-        source: object,
-        dx: object.dx || 0,
-        dy: object.dy || 0,
-        oneWay: object.oneWay,
-        onPlayerLand: typeof object.onPlayerLand === 'function'
-          ? () => object.onPlayerLand()
-          : null,
-      };
+      let activeCount = 0;
+      for (const record of cache.records) {
+        const source = record.source;
+        if (source !== level.floor &&
+            (source.enabled === false || source.destroyed)) {
+          continue;
+        }
+        const bounds = record.bounds;
+        const rotation = source.rotation || 0;
+        const width = Math.abs(Math.cos(rotation)) * source.width +
+          Math.abs(Math.sin(rotation)) * source.height;
+        const height = Math.abs(Math.sin(rotation)) * source.width +
+          Math.abs(Math.cos(rotation)) * source.height;
+        bounds.x = source.x + (source.width - width) / 2;
+        bounds.y = source.y + (source.height - height) / 2;
+        bounds.width = width;
+        bounds.height = height;
+        bounds.id = source.id || (source === level.floor ? 'level-floor' : undefined);
+        bounds.source = source;
+        bounds.dx = source.dx || 0;
+        bounds.dy = source.dy || 0;
+        bounds.oneWay = source.oneWay;
+        cache.active[activeCount] = bounds;
+        activeCount += 1;
+      }
+      cache.active.length = activeCount;
+      return cache.active;
     }
 
     _findSupport(body, solids) {
@@ -113,21 +131,32 @@
             continue;
           }
 
-          const translations = [
-            { axis: 'x', amount: solid.x - (body.x + body.width) },
-            { axis: 'x', amount: solid.x + solid.width - body.x },
-            { axis: 'y', amount: solid.y - (body.y + body.height) },
-            { axis: 'y', amount: solid.y + solid.height - body.y },
-          ];
-          translations.sort((a, b) => Math.abs(a.amount) - Math.abs(b.amount));
-          const correction = translations[0];
-          if (correction.axis === 'x') {
-            body.x += correction.amount;
+          let correctionAxis = 'x';
+          let correctionAmount = solid.x - (body.x + body.width);
+          let minimumDistance = Math.abs(correctionAmount);
+          let amount = solid.x + solid.width - body.x;
+          if (Math.abs(amount) < minimumDistance) {
+            correctionAmount = amount;
+            minimumDistance = Math.abs(amount);
+          }
+          amount = solid.y - (body.y + body.height);
+          if (Math.abs(amount) < minimumDistance) {
+            correctionAxis = 'y';
+            correctionAmount = amount;
+            minimumDistance = Math.abs(amount);
+          }
+          amount = solid.y + solid.height - body.y;
+          if (Math.abs(amount) < minimumDistance) {
+            correctionAxis = 'y';
+            correctionAmount = amount;
+          }
+          if (correctionAxis === 'x') {
+            body.x += correctionAmount;
             body.velocity.x = 0;
           } else {
-            body.y += correction.amount;
+            body.y += correctionAmount;
             body.velocity.y = 0;
-            if (correction.amount < 0) {
+            if (correctionAmount < 0) {
               body.isGrounded = true;
               body.groundY = solid.y;
               body.groundPlatformId = solid.id || null;
@@ -221,8 +250,8 @@
         body.groundPlatformId = landedOn.id || null;
         if (startY + body.height < landedOn.y - EPSILON) {
           body.landingEffect = body.landingEffectDuration;
-          if (typeof landedOn.onPlayerLand === 'function') {
-            landedOn.onPlayerLand();
+          if (landedOn.source && typeof landedOn.source.onPlayerLand === 'function') {
+            landedOn.source.onPlayerLand();
           }
         }
       } else if (hitCeiling) {

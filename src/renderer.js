@@ -8,6 +8,41 @@
    * Draws a game scene in the shared 1280x720 logical coordinate space.
    */
   class GameRenderer {
+    constructor() {
+      this.gradientContext = null;
+      this.backgroundGradient = null;
+      this.horizonGlow = null;
+      this.floorGradient = null;
+    }
+
+    _ensureGradients(ctx) {
+      if (this.gradientContext === ctx) {
+        return;
+      }
+      const { WIDTH, HEIGHT, THEME } = CONFIG;
+      this.gradientContext = ctx;
+      this.backgroundGradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+      this.backgroundGradient.addColorStop(0, THEME.bgTop);
+      this.backgroundGradient.addColorStop(0.58, '#101a32');
+      this.backgroundGradient.addColorStop(1, '#070b18');
+
+      this.horizonGlow = ctx.createRadialGradient(
+        WIDTH / 2,
+        410,
+        8,
+        WIDTH / 2,
+        410,
+        620
+      );
+      this.horizonGlow.addColorStop(0, 'rgba(0, 240, 255, 0.19)');
+      this.horizonGlow.addColorStop(0.48, 'rgba(255, 46, 136, 0.07)');
+      this.horizonGlow.addColorStop(1, 'rgba(5, 8, 20, 0)');
+
+      this.floorGradient = ctx.createLinearGradient(0, 438, 0, HEIGHT);
+      this.floorGradient.addColorStop(0, 'rgba(12, 31, 54, 0.82)');
+      this.floorGradient.addColorStop(1, '#080d1b');
+    }
+
     render(ctx, scene, elapsed, paused, gameState, hudStatus,
       overlayButtons, selectedButtonIndex, confirmation, visualEffects) {
       this._drawBackground(ctx, elapsed);
@@ -103,19 +138,12 @@
 
     _drawBackground(ctx, elapsed) {
       const { WIDTH, HEIGHT, THEME } = CONFIG;
-      const background = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-      background.addColorStop(0, THEME.bgTop);
-      background.addColorStop(0.58, '#101a32');
-      background.addColorStop(1, '#070b18');
-      ctx.fillStyle = background;
+      this._ensureGradients(ctx);
+      ctx.fillStyle = this.backgroundGradient;
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
       const horizonY = 410;
-      const glow = ctx.createRadialGradient(WIDTH / 2, horizonY, 8, WIDTH / 2, horizonY, 620);
-      glow.addColorStop(0, 'rgba(0, 240, 255, 0.19)');
-      glow.addColorStop(0.48, 'rgba(255, 46, 136, 0.07)');
-      glow.addColorStop(1, 'rgba(5, 8, 20, 0)');
-      ctx.fillStyle = glow;
+      ctx.fillStyle = this.horizonGlow;
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
       ctx.save();
@@ -143,11 +171,8 @@
     _drawFloor(ctx, elapsed) {
       const { WIDTH, HEIGHT, THEME } = CONFIG;
       const horizonY = 438;
-      const floor = ctx.createLinearGradient(0, horizonY, 0, HEIGHT);
-      floor.addColorStop(0, 'rgba(12, 31, 54, 0.82)');
-      floor.addColorStop(1, '#080d1b');
-
-      ctx.fillStyle = floor;
+      this._ensureGradients(ctx);
+      ctx.fillStyle = this.floorGradient;
       ctx.beginPath();
       ctx.moveTo(0, horizonY);
       ctx.lineTo(WIDTH, horizonY);

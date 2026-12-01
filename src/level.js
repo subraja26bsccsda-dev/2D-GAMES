@@ -494,6 +494,15 @@
       this.obstacles = (obstacles || []).map((item) => ({ ...item }));
       this.walls = (walls || []).map((item) => ({ ...item }));
       this.stageGeometry = (stageGeometry || []).map((item) => ({ ...item }));
+      this.transformableGeometry = [
+        ...this.platforms,
+        ...this.obstacles,
+        ...this.walls,
+        ...this.stageGeometry,
+      ];
+      this.transformationScratch = {};
+      this.transformationCandidateBounds = {};
+      this.transformationOtherBounds = {};
       for (const geometry of [...this.obstacles, ...this.walls, ...this.stageGeometry]) {
         geometry.rotation = geometry.rotation || 0;
         geometry.renderOpacity = geometry.enabled === false ? 0 : 1;
@@ -691,8 +700,9 @@
     }
 
     update(dt, players) {
+      const activePlayers = players || [];
       for (const hazard of this.hazards) {
-        hazard.update(dt, players || []);
+        hazard.update(dt, activePlayers);
       }
       for (const platform of this.platforms) {
         platform.update(dt, this.switches);
@@ -704,18 +714,18 @@
           this._queueTransformation(platform, { enabled: platform.switchActive }, 0.8);
         }
       }
-      for (const object of [
-        ...this.platforms,
-        ...this.obstacles,
-        ...this.walls,
-        ...this.stageGeometry,
-      ]) {
-        this._updateTransformation(object, dt, players || []);
-      }
+      this.updateTransformations(dt, activePlayers);
       for (const switchObject of this.switches) {
         if (switchObject.activationFlash > 0) {
           switchObject.activationFlash = Math.max(0, switchObject.activationFlash - dt);
         }
+      }
+    }
+
+    updateTransformations(dt, players) {
+      const activePlayers = players || [];
+      for (const object of this.transformableGeometry) {
+        this._updateTransformation(object, dt, activePlayers);
       }
     }
 
@@ -908,12 +918,7 @@
     }
 
     _getSolidGeometry() {
-      return [
-        ...this.platforms,
-        ...this.obstacles,
-        ...this.walls,
-        ...this.stageGeometry,
-      ];
+      return this.transformableGeometry;
     }
 
     _updateTransformation(object, dt, players) {
@@ -928,23 +933,37 @@
       const nextElapsed = Math.min(transition.duration, transition.elapsed + dt);
       const linear = nextElapsed / transition.duration;
       const progress = linear * linear * (3 - 2 * linear);
-      const next = {};
+      const next = this.transformationScratch;
       for (const key of ['x', 'y', 'width', 'height', 'rotation', 'opacity']) {
         next[key] = transition.from[key] + (transition.to[key] - transition.from[key]) * progress;
       }
-      const candidate = this._collisionBounds({ ...object, ...next });
+      const candidate = this._collisionBounds(next, this.transformationCandidateBounds);
       const targetIsEnabled = object._transitionTargetEnabled &&
         !object._transitionTargetDestroyed;
-      const candidateWouldTrap = targetIsEnabled && players.some((player) =>
-        player && this._intersects(candidate, player)
-      );
-      const candidateWouldOverlap = targetIsEnabled &&
-        this._getSolidGeometry().some((solid) =>
-          solid !== object &&
-          solid.enabled !== false &&
-          !solid.destroyed &&
-          this._intersects(candidate, this._collisionBounds(solid))
-        );
+      let candidateWouldTrap = false;
+      let candidateWouldOverlap = false;
+      if (targetIsEnabled) {
+        for (const player of players) {
+          if (player && this._intersects(candidate, player)) {
+            candidateWouldTrap = true;
+            break;
+          }
+        }
+        if (!candidateWouldTrap) {
+          for (const solid of this._getSolidGeometry()) {
+            if (solid === object || solid.enabled === false || solid.destroyed) {
+              continue;
+            }
+            if (this._intersects(
+              candidate,
+              this._collisionBounds(solid, this.transformationOtherBounds)
+            )) {
+              candidateWouldOverlap = true;
+              break;
+            }
+          }
+        }
+      }
 
       if (!candidateWouldTrap && !candidateWouldOverlap) {
         object.x = next.x;
@@ -983,20 +1002,17 @@
       }
     }
 
-    _collisionBounds(object) {
+    _collisionBounds(object, bounds) {
       const rotation = object.rotation || 0;
       const width = Math.abs(Math.cos(rotation)) * object.width +
         Math.abs(Math.sin(rotation)) * object.height;
       const height = Math.abs(Math.sin(rotation)) * object.width +
         Math.abs(Math.cos(rotation)) * object.height;
-      const centerX = object.x + object.width / 2;
-      const centerY = object.y + object.height / 2;
-      return {
-        x: centerX - width / 2,
-        y: centerY - height / 2,
-        width,
-        height,
-      };
+      bounds.x = object.x + (object.width - width) / 2;
+      bounds.y = object.y + (object.height - height) / 2;
+      bounds.width = width;
+      bounds.height = height;
+      return bounds;
     }
 
     _intersects(a, b) {

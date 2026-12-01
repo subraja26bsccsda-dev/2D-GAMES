@@ -1068,8 +1068,12 @@
         }
         this._updateTutorial(dt);
       } else if (this.state === CONFIG.STATES.LEVEL_COMPLETE ||
+          this.state === CONFIG.STATES.GAME_OVER ||
           this.state === CONFIG.STATES.VICTORY) {
-        this._updateTutorial(dt);
+        this.level.updateTransformations(dt, this.players);
+        if (this.state !== CONFIG.STATES.GAME_OVER) {
+          this._updateTutorial(dt);
+        }
       }
     }
 
@@ -1284,19 +1288,33 @@
     }
 
     _resolvePlayerHazards(player) {
-      const touchedHazard = this.level.getActiveHazards().find((hazard) => {
-        const bounds = SwitchRunner.LevelLayout.getCollisionBounds(hazard);
-        const previousX = bounds.x - (hazard.dx || 0);
-        const previousY = bounds.y - (hazard.dy || 0);
-        const touchingBounds = {
-          x: Math.min(bounds.x, previousX),
-          y: Math.min(bounds.y, previousY),
-          width: bounds.width + Math.abs(hazard.dx || 0),
-          height: bounds.height + Math.abs(hazard.dy || 0),
-        };
-        return CollisionSystem.intersects(player, touchingBounds) ||
-          (hazard.dangerous && player.isGrounded && player.groundPlatformId === hazard.id);
-      });
+      let touchedHazard = null;
+      for (const hazard of this.level.hazards) {
+        if (hazard.enabled && hazard.active &&
+            this._intersectsSweptHazard(player, hazard)) {
+          touchedHazard = hazard;
+          break;
+        }
+      }
+      if (!touchedHazard) {
+        for (const platform of this.level.platforms) {
+          if (platform.dangerous && platform.enabled && !platform.destroyed &&
+              (this._intersectsSweptHazard(player, platform) ||
+                (player.isGrounded && player.groundPlatformId === platform.id))) {
+            touchedHazard = platform;
+            break;
+          }
+        }
+      }
+      if (!touchedHazard) {
+        for (const obstacle of this.level.obstacles) {
+          if (obstacle.damageOnContact && obstacle.enabled !== false &&
+              !obstacle.destroyed && this._intersectsSweptHazard(player, obstacle)) {
+            touchedHazard = obstacle;
+            break;
+          }
+        }
+      }
       const damageAmount = touchedHazard && (touchedHazard.damage || 1);
       if (touchedHazard && player.takeDamage(damageAmount)) {
         const impactX = player.x + player.width / 2;
@@ -1319,6 +1337,26 @@
           this._playTone(420, 0.38, 'sine', 0.065, 840);
         }
       }
+    }
+
+    _intersectsSweptHazard(player, hazard) {
+      const rotation = hazard.rotation || 0;
+      const boundsWidth = Math.abs(Math.cos(rotation)) * hazard.width +
+        Math.abs(Math.sin(rotation)) * hazard.height;
+      const boundsHeight = Math.abs(Math.sin(rotation)) * hazard.width +
+        Math.abs(Math.cos(rotation)) * hazard.height;
+      const boundsX = hazard.x + (hazard.width - boundsWidth) / 2;
+      const boundsY = hazard.y + (hazard.height - boundsHeight) / 2;
+      const dx = hazard.dx || 0;
+      const dy = hazard.dy || 0;
+      const x = Math.min(boundsX, boundsX - dx);
+      const y = Math.min(boundsY, boundsY - dy);
+      const width = boundsWidth + Math.abs(dx);
+      const height = boundsHeight + Math.abs(dy);
+      return player.x < x + width &&
+        player.x + player.width > x &&
+        player.y < y + height &&
+        player.y + player.height > y;
     }
 
     _checkFinish(player) {
