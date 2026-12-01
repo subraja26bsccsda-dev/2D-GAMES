@@ -53,6 +53,7 @@
       if (scene.completed) {
         this._drawCompletionOverlay(ctx);
       }
+      this._drawTutorialPopup(ctx, scene.tutorial);
       if (paused) {
         this._drawPauseOverlay(ctx);
       }
@@ -498,18 +499,6 @@
       ctx.textBaseline = 'middle';
       ctx.fillText('SWITCH RUNNER // TRAINING', 42, 47);
 
-      ctx.fillStyle = 'rgba(5, 10, 22, 0.78)';
-      ctx.fillRect(28, 80, 650, 54);
-      ctx.strokeStyle = THEME.panelBorder;
-      ctx.strokeRect(28, 80, 650, 54);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = THEME.textPrimary;
-      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(scene.instructions || 'MOVE: A/D OR ARROWS  |  JUMP: SPACE', 42, 101);
-      ctx.fillStyle = THEME.textMuted;
-      ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('Each switch reveals a platform behind you.', 42, 120);
-
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'right';
@@ -543,6 +532,44 @@
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
       ctx.fillText('MOVE: A / LEFT ARROW, D / RIGHT ARROW     JUMP: SPACE     PAUSE: ESC', WIDTH / 2, 690);
+      ctx.restore();
+    }
+
+    _drawTutorialPopup(ctx, tutorial) {
+      if (!tutorial) {
+        return;
+      }
+      const popup = tutorial.toastTimer > 0 ? tutorial.toast : tutorial.hint;
+      if (!popup) {
+        return;
+      }
+
+      const alpha = tutorial.toastTimer > 0
+        ? Math.min(1, tutorial.toastTimer / 0.35)
+        : 1;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(5, 10, 22, 0.9)';
+      ctx.strokeStyle = tutorial.toastTimer > 0
+        ? CONFIG.THEME.primaryCyan
+        : CONFIG.THEME.panelBorder;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.roundRect(28, 82, 430, 72, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = tutorial.toastTimer > 0
+        ? CONFIG.THEME.primaryCyan
+        : CONFIG.THEME.textPrimary;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(popup.title, 44, 108);
+      ctx.fillStyle = CONFIG.THEME.textMuted;
+      ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(popup.message, 44, 132, 398);
       ctx.restore();
     }
 

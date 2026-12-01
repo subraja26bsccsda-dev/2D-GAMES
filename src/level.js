@@ -242,7 +242,6 @@
       switches,
       hazards,
       checkpoints,
-      instructions,
       finishGate,
     }) {
       this.id = id;
@@ -279,11 +278,12 @@
         targets: item.targets || [],
       }));
       this.activationCount = this.switches.filter((item) => item.activated).length;
-      this.instructions = instructions || '';
       this.finishGate = finishGate ? { ...finishGate } : null;
       if (this.finishGate &&
-          ![this.finishGate.x, this.finishGate.y, this.finishGate.width, this.finishGate.height]
-            .every(Number.isFinite)) {
+          (![this.finishGate.x, this.finishGate.y, this.finishGate.width, this.finishGate.height]
+            .every(Number.isFinite) ||
+            this.finishGate.width <= 0 ||
+            this.finishGate.height <= 0)) {
         throw new Error('Finish gate requires valid bounds.');
       }
       this.completed = false;

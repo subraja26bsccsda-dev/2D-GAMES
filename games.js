@@ -15,7 +15,6 @@
   const createDemoLevel = () => new LevelLayout({
     id: 'switch-runner-training',
     floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
-    instructions: 'MOVE: A / D OR ARROWS   JUMP: SPACE   RUN PAST 3 SWITCHES TO OPEN THE GATE',
     switches: [
       {
         id: 'training-switch-1',
@@ -142,7 +141,7 @@
       this.level = createDemoLevel();
       this.players = [
         new Player({
-          x: 222,
+          x: 90,
           groundY: 593,
           width: 48,
           height: 88,
@@ -150,7 +149,7 @@
           color: CONFIG.THEME.primaryCyan,
         }),
         new Player({
-          x: 298,
+          x: 150,
           groundY: 593,
           width: 42,
           height: 73,
@@ -160,6 +159,19 @@
       ];
       this.scene = this.level;
       this.scene.players = this.players;
+      this.tutorial = {
+        startPositions: this.players.map((player) => player.x),
+        movementComplete: false,
+        jumpComplete: false,
+        switchMechanicComplete: false,
+        hint: {
+          title: 'MOVE',
+          message: 'Press A / D or LEFT / RIGHT to run.',
+        },
+        toast: null,
+        toastTimer: 0,
+      };
+      this.scene.tutorial = this.tutorial;
       this.pressedKeys = new Set();
       this.elapsed = 0;
       this.audioContext = null;
@@ -216,6 +228,7 @@
           );
           for (const switchObject of activatedSwitches) {
             this._playSwitchSound();
+            this._onSwitchActivated(switchObject);
           }
           this._updatePlayerCheckpoint(player);
           this._resolvePlayerHazards(player);
@@ -223,7 +236,70 @@
             break;
           }
         }
+        this._updateTutorial(dt);
+      } else if (this.state === CONFIG.STATES.COMPLETE) {
+        this._updateTutorial(dt);
       }
+    }
+
+    _updateTutorial(dt) {
+      if (this.tutorial.toastTimer > 0) {
+        this.tutorial.toastTimer = Math.max(0, this.tutorial.toastTimer - dt);
+        if (this.tutorial.toastTimer === 0) {
+          this.tutorial.toast = null;
+        }
+      }
+
+      if (!this.tutorial.movementComplete &&
+          this.players.some((player, index) =>
+            Math.abs(player.x - this.tutorial.startPositions[index]) >= 24
+          )) {
+        this.tutorial.movementComplete = true;
+      }
+      if (!this.tutorial.jumpComplete &&
+          this.players.some((player) => !player.isGrounded && player.velocity.y < 0)) {
+        this.tutorial.jumpComplete = true;
+      }
+
+      const firstSwitch = this.level.switches[0];
+      const approachingFirstSwitch = firstSwitch && this.players.some((player) =>
+        player.x + player.width >= firstSwitch.x - 52
+      );
+      if (this.level.switches[0] && this.level.switches[0].activated) {
+        this.tutorial.switchMechanicComplete = true;
+      }
+
+      if (!this.tutorial.movementComplete) {
+        this.tutorial.hint = {
+          title: 'MOVE',
+          message: 'Press A / D or LEFT / RIGHT to run.',
+        };
+      } else if (approachingFirstSwitch && !this.tutorial.switchMechanicComplete) {
+        this.tutorial.hint = {
+          title: 'SWITCH MECHANIC',
+          message: 'Run through each numbered switch to reshape the route behind you.',
+        };
+      } else if (!this.tutorial.jumpComplete && !this.tutorial.switchMechanicComplete) {
+        this.tutorial.hint = {
+          title: 'JUMP',
+          message: 'Press SPACE to reach the raised platforms.',
+        };
+      } else {
+        this.tutorial.hint = null;
+      }
+    }
+
+    _onSwitchActivated(switchObject) {
+      const switchNumber = this.level.switches.indexOf(switchObject) + 1;
+      const isLastSwitch = this.level.activationCount === this.level.switches.length;
+      this.tutorial.switchMechanicComplete = true;
+      this.tutorial.toast = {
+        title: `SWITCH ${switchNumber} ACTIVATED`,
+        message: isLastSwitch
+          ? 'Gate open! Run to the finish.'
+          : 'A new platform appeared behind you.',
+      };
+      this.tutorial.toastTimer = 2.8;
     }
 
     _updatePlayerCheckpoint(player) {
