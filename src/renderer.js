@@ -8,7 +8,7 @@
    * Draws a game scene in the shared 1280x720 logical coordinate space.
    */
   class GameRenderer {
-    render(ctx, scene, elapsed, paused) {
+    render(ctx, scene, elapsed, paused, gameState) {
       this._drawBackground(ctx, elapsed);
       this._drawFloor(ctx, elapsed);
 
@@ -51,7 +51,9 @@
       }
       this._drawHud(ctx, scene);
       if (scene.completed) {
-        this._drawCompletionOverlay(ctx);
+        this._drawCompletionOverlay(ctx, scene);
+      } else if (gameState === CONFIG.STATES.FAILED) {
+        this._drawFailureOverlay(ctx);
       }
       this._drawTutorialPopup(ctx, scene.tutorial);
       if (paused) {
@@ -497,7 +499,17 @@
       ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('SWITCH RUNNER // TRAINING', 42, 47);
+      ctx.fillText(scene.name || 'SWITCH RUNNER // TRAINING', 42, 47);
+      if (scene.instructions) {
+        ctx.fillStyle = 'rgba(5, 10, 22, 0.82)';
+        ctx.fillRect(28, 80, 650, 42);
+        ctx.strokeStyle = THEME.panelBorder;
+        ctx.strokeRect(28, 80, 650, 42);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = THEME.textPrimary;
+        ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(scene.instructions, 42, 105, 622);
+      }
 
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
@@ -516,6 +528,14 @@
         WIDTH - 32,
         101
       );
+      if (scene.timeRemaining !== null && scene.timeRemaining !== undefined) {
+        const seconds = Math.ceil(scene.timeRemaining);
+        const minutes = Math.floor(seconds / 60);
+        const remainder = String(seconds % 60).padStart(2, '0');
+        ctx.fillStyle = seconds <= 15 ? '#ff5577' : THEME.primaryCyan;
+        ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(`TIME // ${minutes}:${remainder}`, WIDTH - 32, 120);
+      }
       const players = scene.players || [];
       for (let index = 0; index < players.length; index += 1) {
         const player = players[index];
@@ -525,7 +545,7 @@
         ctx.fillText(
           `${index === 0 ? 'CYAN' : 'MAGENTA'} HP ${player.health}/${player.maxHealth}`,
           WIDTH - 32,
-          124 + index * 20
+          150 + index * 20
         );
       }
       ctx.textAlign = 'center';
@@ -573,7 +593,7 @@
       ctx.restore();
     }
 
-    _drawCompletionOverlay(ctx) {
+    _drawCompletionOverlay(ctx, scene) {
       const { WIDTH, HEIGHT, THEME } = CONFIG;
       ctx.save();
       ctx.fillStyle = 'rgba(3, 7, 17, 0.68)';
@@ -588,10 +608,39 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textPrimary;
       ctx.font = '800 38px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('TRAINING COMPLETE', WIDTH / 2, HEIGHT / 2 - 12);
+      ctx.fillText(scene.name && scene.name.includes('LEVEL 2')
+        ? 'LEVEL 2 COMPLETE'
+        : 'TRAINING COMPLETE', WIDTH / 2, HEIGHT / 2 - 12);
       ctx.fillStyle = THEME.primaryCyan;
       ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
       ctx.fillText('ALL SWITCHES ACTIVATED // EXIT REACHED', WIDTH / 2, HEIGHT / 2 + 28);
+      if (scene.name && scene.name.includes('LEVEL 2')) {
+        ctx.fillText('PRESS ENTER TO REPLAY LEVEL 2', WIDTH / 2, HEIGHT / 2 + 54);
+      } else {
+        ctx.fillText('PRESS ENTER TO START LEVEL 2', WIDTH / 2, HEIGHT / 2 + 54);
+      }
+      ctx.restore();
+    }
+
+    _drawFailureOverlay(ctx) {
+      const { WIDTH, HEIGHT, THEME } = CONFIG;
+      ctx.save();
+      ctx.fillStyle = 'rgba(3, 7, 17, 0.72)';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.fillStyle = THEME.panelBg;
+      ctx.strokeStyle = '#ff5577';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - 230, HEIGHT / 2 - 74, 460, 148, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '800 34px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('TIME UP', WIDTH / 2, HEIGHT / 2 - 10);
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('PRESS ENTER OR R TO RETRY LEVEL 2', WIDTH / 2, HEIGHT / 2 + 30);
       ctx.restore();
     }
 

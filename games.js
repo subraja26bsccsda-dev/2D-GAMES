@@ -14,6 +14,7 @@
 
   const createDemoLevel = () => new LevelLayout({
     id: 'switch-runner-training',
+    name: 'LEVEL 1 // SWITCH BASICS',
     floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
     switches: [
       {
@@ -124,6 +125,112 @@
     finishGate: { x: 1172, y: 470, width: 76, height: 123 },
   });
 
+  const createLevelTwo = () => {
+    const switchPositions = [245, 490, 735, 980];
+    const stageGeometry = switchPositions.map((x, index) => ({
+      id: `shift-platform-${index + 1}`,
+      x: x + 65,
+      y: [475, 450, 440, 440][index],
+      width: 100,
+      height: 16,
+      color: [CONFIG.THEME.primaryCyan, CONFIG.THEME.secondaryMagenta, '#ffb347', '#76a8ff'][index],
+    }));
+    const switches = switchPositions.map((x, index) => ({
+      id: `relay-switch-${index + 1}`,
+      label: String(index + 1),
+      x,
+      y: 570,
+      width: 62,
+      height: 18,
+      triggerY: 350,
+      triggerHeight: 243,
+      color: stageGeometry[index].color,
+      targets: [{
+        type: 'stage',
+        id: stageGeometry[index].id,
+        action: 'move',
+        duration: 0.65,
+        transform: {
+          x: x - 112,
+          y: [475, 450, 440, 440][index],
+        },
+      }],
+    }));
+    switches[3].targets.push({
+      type: 'wall',
+      id: 'relay-finish-gate',
+      action: 'disable',
+      duration: 0.65,
+    });
+
+    return new LevelLayout({
+      id: 'switch-runner-relay',
+      name: 'LEVEL 2 // SHIFTING RELAY',
+      floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
+      instructions: 'RUN THROUGH 4 SWITCHES // TIME YOUR JUMPS // REACH THE GATE BEFORE TIME RUNS OUT',
+      timeLimit: 90,
+      switches,
+      platforms: [
+        { id: 'relay-step-1', x: 145, y: 505, width: 90, height: 16, color: CONFIG.THEME.primaryCyan },
+        {
+          id: 'relay-lift-1',
+          type: 'moving',
+          x: 395,
+          y: 490,
+          width: 105,
+          height: 16,
+          color: '#76a8ff',
+          speed: 55,
+          path: [{ x: 395, y: 490 }, { x: 450, y: 475 }],
+        },
+        { id: 'relay-step-2', x: 580, y: 490, width: 95, height: 16, color: CONFIG.THEME.secondaryMagenta },
+        {
+          id: 'relay-lift-2',
+          type: 'moving',
+          x: 820,
+          y: 490,
+          width: 110,
+          height: 16,
+          color: '#76a8ff',
+          speed: 65,
+          path: [{ x: 820, y: 490 }, { x: 880, y: 475 }],
+        },
+        { id: 'relay-step-3', x: 1055, y: 490, width: 90, height: 16, color: '#ffb347' },
+      ],
+      stageGeometry,
+      hazards: [
+        { id: 'relay-spikes-1', type: 'spike', x: 345, y: 574, width: 52, height: 19, damage: 1 },
+        { id: 'relay-spikes-2', type: 'spike', x: 620, y: 574, width: 54, height: 19, damage: 1 },
+        { id: 'relay-spikes-3', type: 'spike', x: 865, y: 574, width: 54, height: 19, damage: 1 },
+        {
+          id: 'relay-sentinel',
+          type: 'moving',
+          x: 680,
+          y: 435,
+          width: 32,
+          height: 30,
+          color: '#ffb347',
+          damage: 1,
+          speed: 72,
+          path: [{ x: 680, y: 435 }, { x: 770, y: 435 }],
+        },
+      ],
+      checkpoints: [
+        { id: 'relay-checkpoint-1', x: 510, y: 548, width: 24, height: 45, spawnX: 535 },
+        { id: 'relay-checkpoint-2', x: 770, y: 548, width: 24, height: 45, spawnX: 800 },
+      ],
+      walls: [{
+        id: 'relay-finish-gate',
+        x: 1170,
+        y: 470,
+        width: 20,
+        height: 123,
+        color: CONFIG.THEME.secondaryMagenta,
+      }],
+      finishGate: { x: 1170, y: 470, width: 78, height: 123 },
+    });
+  };
+
   /**
    * Main application controller for Switch Runner.
    * Coordinates initialization, game state, input events, and the render loop.
@@ -160,6 +267,7 @@
       this.scene = this.level;
       this.scene.players = this.players;
       this.tutorial = {
+        guided: true,
         startPositions: this.players.map((player) => player.x),
         movementComplete: false,
         jumpComplete: false,
@@ -212,6 +320,14 @@
         this.titleScreen.update(dt);
       } else if (this.state === CONFIG.STATES.READY) {
         this.elapsed += dt;
+        if (this.level.timeRemaining !== null) {
+          this.level.timeRemaining = Math.max(0, this.level.timeRemaining - dt);
+          if (this.level.timeRemaining === 0) {
+            this.state = CONFIG.STATES.FAILED;
+            this.pressedKeys.clear();
+            return;
+          }
+        }
         this.level.update(dt, this.players);
         const input = {
           left: this.pressedKeys.has('KeyA') || this.pressedKeys.has('ArrowLeft'),
@@ -248,6 +364,10 @@
         if (this.tutorial.toastTimer === 0) {
           this.tutorial.toast = null;
         }
+      }
+
+      if (!this.tutorial.guided) {
+        return;
       }
 
       if (!this.tutorial.movementComplete &&
@@ -292,12 +412,16 @@
     _onSwitchActivated(switchObject) {
       const switchNumber = this.level.switches.indexOf(switchObject) + 1;
       const isLastSwitch = this.level.activationCount === this.level.switches.length;
-      this.tutorial.switchMechanicComplete = true;
+      if (this.tutorial.guided) {
+        this.tutorial.switchMechanicComplete = true;
+      }
       this.tutorial.toast = {
         title: `SWITCH ${switchNumber} ACTIVATED`,
         message: isLastSwitch
           ? 'Gate open! Run to the finish.'
-          : 'A new platform appeared behind you.',
+          : this.level.id === 'switch-runner-relay'
+            ? 'Relay shifted! Keep moving and watch your footing.'
+            : 'A new platform appeared behind you.',
       };
       this.tutorial.toastTimer = 2.8;
     }
@@ -344,6 +468,68 @@
       return true;
     }
 
+    _startLevelTwo() {
+      this.level = createLevelTwo();
+      this.scene = this.level;
+      this.scene.players = this.players;
+      for (let index = 0; index < this.players.length; index += 1) {
+        const player = this.players[index];
+        player.x = index === 0 ? 70 : 125;
+        player.y = 593 - player.height;
+        player.groundY = 593;
+        player.velocity.x = 0;
+        player.velocity.y = 0;
+        player.isGrounded = true;
+        player.groundPlatformId = null;
+        player.health = player.maxHealth;
+        player.invulnerabilityTimer = 0;
+        player.hitFlashTimer = 0;
+        player.jumpHeld = false;
+        player.safePosition = { x: player.x, y: player.y, groundY: 593 };
+        player.checkpointId = null;
+      }
+      this.tutorial = {
+        guided: false,
+        startPositions: [],
+        movementComplete: true,
+        jumpComplete: true,
+        switchMechanicComplete: true,
+        hint: null,
+        toast: null,
+        toastTimer: 0,
+      };
+      this.scene.tutorial = this.tutorial;
+      this.elapsed = 0;
+      this.pressedKeys.clear();
+      this.state = CONFIG.STATES.READY;
+    }
+
+    _retryCurrentLevel() {
+      if (this.level.id === 'switch-runner-relay') {
+        this._startLevelTwo();
+      } else {
+        this.level = createDemoLevel();
+        this.scene = this.level;
+        this.scene.players = this.players;
+        this.players[0].x = 90;
+        this.players[1].x = 150;
+        for (const player of this.players) {
+          player.y = 593 - player.height;
+          player.groundY = 593;
+          player.velocity.x = 0;
+          player.velocity.y = 0;
+          player.isGrounded = true;
+          player.groundPlatformId = null;
+          player.health = player.maxHealth;
+          player.invulnerabilityTimer = 0;
+          player.hitFlashTimer = 0;
+          player.safePosition = { x: player.x, y: player.y, groundY: 593 };
+        }
+        this.elapsed = 0;
+        this.state = CONFIG.STATES.READY;
+      }
+    }
+
     /**
      * Renders the active game screen/state to the 1280x720 canvas.
      */
@@ -357,7 +543,8 @@
           this.ctx,
           this.scene,
           this.elapsed,
-          this.state === CONFIG.STATES.PAUSED
+          this.state === CONFIG.STATES.PAUSED,
+          this.state
         );
       }
     }
@@ -402,6 +589,18 @@
           } else if (this.state === CONFIG.STATES.PAUSED) {
             this.state = CONFIG.STATES.READY;
           }
+          return;
+        }
+
+        if (this.state === CONFIG.STATES.COMPLETE && event.code === 'Enter') {
+          event.preventDefault();
+          this._startLevelTwo();
+          return;
+        }
+        if (this.state === CONFIG.STATES.FAILED &&
+            (event.code === 'Enter' || event.code === 'KeyR')) {
+          event.preventDefault();
+          this._retryCurrentLevel();
           return;
         }
 

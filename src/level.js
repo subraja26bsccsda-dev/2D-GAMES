@@ -234,6 +234,7 @@
   class LevelLayout {
     constructor({
       id,
+      name,
       floor,
       platforms,
       obstacles,
@@ -243,8 +244,12 @@
       hazards,
       checkpoints,
       finishGate,
+      timeLimit,
+      instructions,
     }) {
       this.id = id;
+      this.name = name || id;
+      this.instructions = instructions || '';
       this.floor = floor;
       this.platforms = (platforms || []).map((platform) =>
         platform instanceof Platform ? platform : new Platform(platform)
@@ -287,6 +292,11 @@
         throw new Error('Finish gate requires valid bounds.');
       }
       this.completed = false;
+      this.timeLimit = timeLimit === undefined ? null : timeLimit;
+      if (this.timeLimit !== null && (!Number.isFinite(this.timeLimit) || this.timeLimit <= 0)) {
+        throw new Error('Level countdown must be a positive number of seconds.');
+      }
+      this.timeRemaining = this.timeLimit;
     }
 
     update(dt, players) {
@@ -401,6 +411,10 @@
         } else if (action === 'destroy') {
           transform.destroyed = true;
           transform.enabled = false;
+        } else if (action === 'move') {
+          if (!target.transform) {
+            throw new Error(`Switch target "${target.type}:${target.id}" requires a transform.`);
+          }
         } else if (!target.transform) {
           throw new Error(`Unknown switch target action "${action}".`);
         }
