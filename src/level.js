@@ -177,37 +177,120 @@
       this.color = options.color || '#ff5577';
       this.damage = options.damage === undefined ? 1 : options.damage;
       this.enabled = options.enabled !== false;
+      this.active = this.enabled;
+      this.destroyed = false;
       this.path = options.path || null;
+      this.movementPattern = options.movementPattern || 'pingPong';
       this.pathIndex = 0;
       this.pathDirection = 1;
       this.speed = options.speed === undefined ? 100 : options.speed;
+      this.cycle = options.cycle ? { ...options.cycle } : null;
+      this.cycleElapsed = 0;
+      this.warningDuration = options.warningDuration === undefined
+        ? 0.6
+        : options.warningDuration;
+      this.warning = false;
+      this.pendingActivation = false;
+      this.activationDelayRemaining = 0;
+      this.spawnProtection = true;
       this.dx = 0;
       this.dy = 0;
 
-      if (!['spike', 'moving', 'environmental'].includes(this.type)) {
+      if (!['spike', 'moving', 'environmental', 'block', 'timeTrap'].includes(this.type)) {
         throw new Error(`Unsupported hazard type "${this.type}".`);
       }
       if (![this.x, this.y, this.width, this.height, this.damage].every(Number.isFinite) ||
-          this.width <= 0 || this.height <= 0 || this.damage <= 0) {
+          this.width <= 0 || this.height <= 0 || this.damage <= 0 ||
+          !Number.isFinite(this.warningDuration) || this.warningDuration < 0) {
         throw new Error(`Hazard "${this.id}" requires valid bounds and positive damage.`);
       }
-      if (this.type === 'moving' &&
+      if (!['pingPong', 'loop'].includes(this.movementPattern)) {
+        throw new Error(`Hazard "${this.id}" has an unsupported movement pattern.`);
+      }
+      if (this.type === 'moving' && !this.path) {
+        throw new Error(`Moving hazard "${this.id}" requires a path.`);
+      }
+      if (this.path &&
           (!Array.isArray(this.path) || this.path.length < 2 || !Number.isFinite(this.speed) ||
-            this.speed <= 0 || this.path.some((point, index) =>
+            this.speed <= 0 ||
+            this.path.some((point, index) =>
               !point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
               (index > 0 && point.x === this.path[index - 1].x &&
                 point.y === this.path[index - 1].y)))) {
-        throw new Error(`Moving hazard "${this.id}" requires a valid path and positive speed.`);
+        throw new Error(`Hazard "${this.id}" requires a valid path, pattern, and positive speed.`);
+      }
+      if (this.type === 'timeTrap' && !this.cycle) {
+        throw new Error(`Timed hazard "${this.id}" requires an activation cycle.`);
+      }
+      if (this.cycle &&
+          (![this.cycle.activeDuration, this.cycle.inactiveDuration].every(Number.isFinite) ||
+            this.cycle.activeDuration <= 0 || this.cycle.inactiveDuration <= 0 ||
+            (this.cycle.offset !== undefined && !Number.isFinite(this.cycle.offset)))) {
+        throw new Error(`Hazard "${this.id}" requires valid active and inactive cycle durations.`);
+      }
+      if (this.cycle) {
+        const phase = this._getCyclePhase();
+        this.active = this.enabled && phase < this.cycle.activeDuration;
       }
     }
 
-    update(dt) {
+    disable() {
+      this.enabled = false;
+      this.active = false;
+      this.pendingActivation = false;
+      this.warning = false;
+      this.activationDelayRemaining = 0;
+      this.dx = 0;
+      this.dy = 0;
+    }
+
+    destroy() {
+      this.disable();
+      this.destroyed = true;
+    }
+
+    requestActivation(delay) {
+      if (this.destroyed) {
+        return;
+      }
+      const activationDelay = delay === undefined ? this.warningDuration : delay;
+      if (!Number.isFinite(activationDelay) || activationDelay < 0) {
+        throw new Error(`Hazard "${this.id}" requires a non-negative activation warning.`);
+      }
+      this.enabled = true;
+      this.active = false;
+      this.pendingActivation = true;
+      this.activationDelayRemaining = activationDelay;
+      this.warning = true;
+    }
+
+    _getCyclePhase() {
+      const period = this.cycle.activeDuration + this.cycle.inactiveDuration;
+      const offset = this.cycle.offset || 0;
+      return ((offset + this.cycleElapsed) % period + period) % period;
+    }
+
+    _overlapsPlayers(players) {
+      return players.some((player) => player &&
+        player.x < this.x + this.width &&
+        player.x + player.width > this.x &&
+        player.y < this.y + this.height &&
+        player.y + player.height > this.y
+      );
+    }
+
+    update(dt, players) {
       const previousX = this.x;
       const previousY = this.y;
-      if (this.enabled && this.type === 'moving') {
+      const activePlayers = players || [];
+      if (this.enabled && this.path) {
         let remaining = this.speed * dt;
         while (remaining > 0) {
-          const target = this.path[this.pathIndex + this.pathDirection];
+          let targetIndex = this.pathIndex + this.pathDirection;
+          if (this.movementPattern === 'loop' && targetIndex >= this.path.length) {
+            targetIndex = 0;
+          }
+          const target = this.path[targetIndex];
           const deltaX = target.x - this.x;
           const deltaY = target.y - this.y;
           const distance = Math.hypot(deltaX, deltaY);
@@ -215,11 +298,16 @@
             this.x = target.x;
             this.y = target.y;
             remaining -= distance;
-            const nextIndex = this.pathIndex + this.pathDirection;
-            if (nextIndex === 0 || nextIndex === this.path.length - 1) {
-              this.pathDirection *= -1;
+            if (this.movementPattern === 'loop') {
+              this.pathIndex = targetIndex;
+              this.pathDirection = 1;
+            } else {
+              const nextIndex = this.pathIndex + this.pathDirection;
+              if (nextIndex === 0 || nextIndex === this.path.length - 1) {
+                this.pathDirection *= -1;
+              }
+              this.pathIndex = nextIndex;
             }
-            this.pathIndex = nextIndex;
           } else {
             const ratio = remaining / distance;
             this.x += deltaX * ratio;
@@ -227,6 +315,56 @@
             remaining = 0;
           }
         }
+      }
+
+      if (this.cycle) {
+        this.cycleElapsed += dt;
+      }
+      if (this.enabled && this.spawnProtection) {
+        this.spawnProtection = false;
+        if (this.active && this._overlapsPlayers(activePlayers)) {
+          this.active = false;
+          this.pendingActivation = true;
+          this.activationDelayRemaining = Math.max(this.warningDuration, 0.6);
+        }
+      }
+
+      let cycleActive = true;
+      let cycleWarning = false;
+      if (this.cycle) {
+        const phase = this._getCyclePhase();
+        cycleActive = phase < this.cycle.activeDuration;
+        const period = this.cycle.activeDuration + this.cycle.inactiveDuration;
+        const timeToChange = cycleActive
+          ? this.cycle.activeDuration - phase
+          : period - phase;
+        cycleWarning = timeToChange <= this.warningDuration;
+      }
+
+      if (this.pendingActivation) {
+        if (this._overlapsPlayers(activePlayers)) {
+          this.activationDelayRemaining = Math.max(
+            this.activationDelayRemaining,
+            this.warningDuration
+          );
+        } else {
+          this.activationDelayRemaining = Math.max(0, this.activationDelayRemaining - dt);
+          if (this.activationDelayRemaining === 0) {
+            this.pendingActivation = false;
+          }
+        }
+      }
+
+      const shouldBeActive = this.enabled && !this.pendingActivation && cycleActive;
+      if (shouldBeActive && !this.active && this._overlapsPlayers(activePlayers)) {
+        this.warning = true;
+      } else {
+        this.active = shouldBeActive;
+        this.warning = this.enabled && (this.pendingActivation || cycleWarning);
+      }
+      if (!this.enabled) {
+        this.active = false;
+        this.warning = false;
       }
       this.dx = this.x - previousX;
       this.dy = this.y - previousY;
@@ -308,7 +446,7 @@
 
     update(dt, players) {
       for (const hazard of this.hazards) {
-        hazard.update(dt);
+        hazard.update(dt, players || []);
       }
       for (const platform of this.platforms) {
         platform.update(dt, this.switches);
@@ -336,7 +474,7 @@
     }
 
     getActiveHazards() {
-      const active = this.hazards.filter((hazard) => hazard.enabled);
+      const active = this.hazards.filter((hazard) => hazard.enabled && hazard.active);
       for (const platform of this.platforms) {
         if (platform.dangerous && platform.enabled && !platform.destroyed) {
           active.push(platform);
@@ -396,6 +534,7 @@
         obstacle: this.obstacles,
         wall: this.walls,
         stage: this.stageGeometry,
+        hazard: this.hazards,
       };
 
       for (const target of targets) {
@@ -424,6 +563,19 @@
           }
         } else if (!target.transform) {
           throw new Error(`Unknown switch target action "${action}".`);
+        }
+        if (target.type === 'hazard' && transform.enabled !== undefined) {
+          if (transform.destroyed) {
+            object.destroy();
+          } else if (transform.enabled) {
+            object.requestActivation(target.warningDuration);
+          } else {
+            object.disable();
+          }
+          continue;
+        }
+        if (target.type === 'hazard') {
+          throw new Error(`Hazard switch target "${target.id}" must enable, disable, or destroy.`);
         }
         this._queueTransformation(object, transform, target.duration || 0.9);
         object.pendingTransformationPlayers = players;

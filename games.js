@@ -157,18 +157,23 @@
       [
         { type: 'wall', id: 'precision-bulkhead-1', action: 'disable' },
         { type: 'platform', id: 'precision-narrow-1', action: 'enable', duration: 0.25 },
+        { type: 'hazard', id: 'precision-time-trap', action: 'disable' },
       ],
       [
         { type: 'wall', id: 'precision-bulkhead-2', action: 'disable' },
         { type: 'platform', id: 'precision-disappearing-1', action: 'enable', duration: 0.25 },
+        { type: 'hazard', id: 'precision-moving-spike', action: 'enable', warningDuration: 0.7 },
       ],
       [
         { type: 'wall', id: 'precision-bulkhead-3', action: 'disable' },
         { type: 'platform', id: 'precision-narrow-2', action: 'enable', duration: 0.25 },
+        { type: 'hazard', id: 'precision-crusher-block', action: 'enable', warningDuration: 0.8 },
       ],
       [
         { type: 'wall', id: 'precision-bulkhead-4', action: 'disable' },
         { type: 'platform', id: 'precision-disappearing-2', action: 'enable', duration: 0.25 },
+        { type: 'hazard', id: 'precision-crusher-block', action: 'disable' },
+        { type: 'hazard', id: 'precision-time-trap', action: 'enable', warningDuration: 0.7 },
       ],
       [],
     ];
@@ -324,6 +329,54 @@
           path: [{ x, y }, { x: x + 65, y }],
         };
       });
+    const precisionHazards = precisionRun
+      ? [
+        {
+          id: 'precision-moving-spike',
+          type: 'spike',
+          x: 490,
+          y: 520,
+          width: 42,
+          height: 16,
+          damage: 1,
+          enabled: false,
+          speed: 82,
+          movementPattern: 'pingPong',
+          path: [{ x: 490, y: 520 }, { x: 540, y: 520 }],
+        },
+        {
+          id: 'precision-crusher-block',
+          type: 'block',
+          x: 710,
+          y: 475,
+          width: 30,
+          height: 34,
+          damage: 1,
+          enabled: false,
+          speed: 68,
+          movementPattern: 'pingPong',
+          path: [{ x: 710, y: 475 }, { x: 710, y: 520 }],
+        },
+        {
+          id: 'precision-time-trap',
+          type: 'timeTrap',
+          x: 930,
+          y: 535,
+          width: 42,
+          height: 38,
+          damage: 1,
+          speed: 60,
+          movementPattern: 'loop',
+          path: [{ x: 930, y: 535 }, { x: 975, y: 535 }],
+          cycle: {
+            activeDuration: 1.2,
+            inactiveDuration: 2.4,
+            offset: 0.2,
+          },
+          warningDuration: 0.6,
+        },
+      ]
+      : [];
     const checkpoints = precisionRun
       ? [
         { id: 'precision-checkpoint-1', x: 465, y: 460, width: 24, height: 45, spawnX: 495 },
@@ -354,7 +407,7 @@
       switches,
       platforms: [...movingPlatforms, ...precisionPlatforms],
       stageGeometry,
-      hazards: [...hazardSpikes, ...movingHazards],
+      hazards: [...hazardSpikes, ...movingHazards, ...precisionHazards],
       checkpoints,
       walls: [...precisionWalls, {
         id: 'relay-finish-gate',
@@ -582,10 +635,10 @@
         const previousX = bounds.x - (hazard.dx || 0);
         const previousY = bounds.y - (hazard.dy || 0);
         const touchingBounds = {
-          x: Math.min(bounds.x, previousX) - 2,
-          y: Math.min(bounds.y, previousY) - 2,
-          width: bounds.width + Math.abs(hazard.dx || 0) + 4,
-          height: bounds.height + Math.abs(hazard.dy || 0) + 4,
+          x: Math.min(bounds.x, previousX),
+          y: Math.min(bounds.y, previousY),
+          width: bounds.width + Math.abs(hazard.dx || 0),
+          height: bounds.height + Math.abs(hazard.dy || 0),
         };
         return CollisionSystem.intersects(player, touchingBounds) ||
           (hazard.dangerous && player.isGrounded && player.groundPlatformId === hazard.id);

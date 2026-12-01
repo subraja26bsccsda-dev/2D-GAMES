@@ -40,7 +40,7 @@
       }
       for (const hazard of scene.hazards || []) {
         if (hazard.enabled) {
-          this._drawHazard(ctx, hazard);
+          this._drawHazard(ctx, hazard, elapsed);
         }
       }
       for (const checkpoint of scene.checkpoints || []) {
@@ -314,10 +314,10 @@
       ctx.restore();
     }
 
-    _drawHazard(ctx, hazard) {
+    _drawHazard(ctx, hazard, elapsed) {
       ctx.save();
-      ctx.globalAlpha = hazard.enabled === false ? 0.3 : 1;
-      ctx.shadowColor = hazard.color;
+      ctx.globalAlpha = hazard.active === false ? 0.35 : 1;
+      ctx.shadowColor = hazard.warning ? '#fff2a6' : hazard.color;
       ctx.shadowBlur = 16;
       ctx.fillStyle = '#241526';
       ctx.strokeStyle = hazard.color;
@@ -334,6 +334,23 @@
           ctx.fill();
           ctx.stroke();
         }
+      } else if (hazard.type === 'block' || hazard.type === 'timeTrap') {
+        ctx.fillRect(hazard.x, hazard.y, hazard.width, hazard.height);
+        ctx.strokeRect(hazard.x, hazard.y, hazard.width, hazard.height);
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        if (hazard.type === 'block') {
+          ctx.moveTo(hazard.x + 4, hazard.y + 4);
+          ctx.lineTo(hazard.x + hazard.width - 4, hazard.y + hazard.height - 4);
+          ctx.moveTo(hazard.x + hazard.width - 4, hazard.y + 4);
+          ctx.lineTo(hazard.x + 4, hazard.y + hazard.height - 4);
+        } else {
+          for (let x = hazard.x + 8; x < hazard.x + hazard.width; x += 10) {
+            ctx.moveTo(x, hazard.y + 4);
+            ctx.lineTo(x, hazard.y + hazard.height - 4);
+          }
+        }
+        ctx.stroke();
       } else {
         ctx.fillRect(hazard.x, hazard.y, hazard.width, hazard.height);
         ctx.strokeRect(hazard.x, hazard.y, hazard.width, hazard.height);
@@ -357,6 +374,20 @@
           }
         }
         ctx.stroke();
+      }
+      if (hazard.warning) {
+        const pulse = 0.55 + (Math.sin(elapsed * 18) + 1) * 0.2;
+        ctx.globalAlpha = pulse;
+        ctx.strokeStyle = '#fff2a6';
+        ctx.shadowColor = '#fff2a6';
+        ctx.shadowBlur = 18;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(
+          hazard.x - 4,
+          hazard.y - 4,
+          hazard.width + 8,
+          hazard.height + 8
+        );
       }
       ctx.restore();
     }
