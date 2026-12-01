@@ -136,6 +136,11 @@
     ],
     hazards: [],
     checkpoints: [],
+    items: [
+      { id: 'training-cell-1', x: 220, y: 548, width: 20, height: 26 },
+      { id: 'training-cell-2', x: 555, y: 548, width: 20, height: 26 },
+      { id: 'training-cell-3', x: 875, y: 548, width: 20, height: 26 },
+    ],
     finishGate: { x: 1172, y: 470, width: 76, height: 123 },
   });
 
@@ -657,6 +662,20 @@
           spawnX: x + 8,
         }));
 
+    const itemPositions = {
+      2: [[170, 548], [650, 548], [1090, 548]],
+      3: [[180, 548], [650, 548], [1100, 548]],
+      4: [[220, 548], [620, 445], [930, 445]],
+    }[levelNumber];
+    const items = itemPositions.map(([x, y], index) => ({
+      id: `relay-${levelNumber}-cell-${index + 1}`,
+      x,
+      y,
+      width: 20,
+      height: 26,
+      points: 150,
+    }));
+
     return new LevelLayout({
       id: 'switch-runner-relay',
       name: precisionRun
@@ -689,6 +708,7 @@
       stageGeometry,
       hazards: [...hazardSpikes, ...movingHazards, ...precisionHazards, ...ultimateHazards],
       checkpoints,
+      items,
       walls: [...precisionWalls, ...ultimateWalls, {
         id: 'relay-finish-gate',
         x: ultimateRun ? 1200 : 1170,
@@ -750,6 +770,10 @@
         state: CONFIG.STATES.MAIN_MENU,
         score: 0,
         awardedScoreEvents: new Set(),
+        currentLevelScore: null,
+        completedLevelSummaries: [],
+        lastLevelSummary: null,
+        scoreEventSequence: 0,
       };
       this.lastTimestamp = 0;
       this.rafId = null;
@@ -813,6 +837,8 @@
           : `Activate all ${switchTotal} switches.`
         : 'Reach the finish gate.';
       const checkpointsActivated = checkpoints.filter((checkpoint) => checkpoint.activated).length;
+      const items = this.level.items || [];
+      const itemsCollected = items.filter((item) => item.collected).length;
       const playerCheckpoints = this.players.map((player) => {
         const checkpointIndex = checkpoints.findIndex((checkpoint) =>
           checkpoint.id === player.checkpointId
@@ -829,8 +855,13 @@
         checkpointsActivated,
         checkpointTotal: checkpoints.length,
         playerCheckpoints,
+        itemsCollected,
+        itemTotal: items.length,
         score: this.gameStatus.score,
         timeRemaining: this.level.timeRemaining,
+        scoreSummary: [CONFIG.STATES.LEVEL_COMPLETE, CONFIG.STATES.VICTORY].includes(this.state)
+          ? this.gameStatus.lastLevelSummary
+          : null,
         players: this.players.map((player, index) => ({
           name: index === 0 ? 'CYAN' : 'MAGENTA',
           color: player.color,
@@ -841,12 +872,99 @@
       };
     }
 
-    _awardScore(eventId, points) {
-      if (this.gameStatus.awardedScoreEvents.has(eventId)) {
-        return;
+    _beginLevelScoring() {
+      this.gameStatus.currentLevelScore = {
+        levelNumber: this.level.levelNumber,
+        levelName: this.level.name,
+        switchPoints: 0,
+        switchesActivated: 0,
+        itemPoints: 0,
+        itemsCollected: 0,
+        checkpointPoints: 0,
+        checkpointsActivated: 0,
+        completionPoints: 0,
+        timeBonusPoints: 0,
+        damagePenalty: 0,
+        damageCount: 0,
+        deathPenalty: 0,
+        deathCount: 0,
+        finalScore: 0,
+      };
+      this.gameStatus.awardedScoreEvents.clear();
+      this.gameStatus.scoreEventSequence = 0;
+      this._refreshTotalScore();
+    }
+
+    _refreshTotalScore() {
+      const completedScore = this.gameStatus.completedLevelSummaries.reduce(
+        (total, summary) => total + summary.finalScore,
+        0
+      );
+      const current = this.gameStatus.currentLevelScore;
+      if (current) {
+        const rewards = current.switchPoints + current.itemPoints + current.checkpointPoints +
+          current.completionPoints + current.timeBonusPoints;
+        const penalties = current.damagePenalty + current.deathPenalty;
+        current.finalScore = Math.max(0, rewards - penalties);
       }
+      this.gameStatus.score = completedScore + (current ? current.finalScore : 0);
+    }
+
+    _recordScore(eventId, category, points, countCategory) {
+      const current = this.gameStatus.currentLevelScore;
+      if (!current) {
+        throw new Error('Cannot record score without an active level scorecard.');
+      }
+      if (this.gameStatus.awardedScoreEvents.has(eventId)) {
+        return false;
+      }
+      if (!Number.isFinite(points) || points < 0 ||
+          !Object.prototype.hasOwnProperty.call(current, category) ||
+          (countCategory && !Object.prototype.hasOwnProperty.call(current, countCategory))) {
+        throw new Error('Score event contains an invalid category or point value.');
+      }
+
       this.gameStatus.awardedScoreEvents.add(eventId);
-      this.gameStatus.score += points;
+      current[category] += points;
+      if (countCategory) {
+        current[countCategory] += 1;
+      }
+      this._refreshTotalScore();
+      return true;
+    }
+
+    _awardScore(eventId, category, points, countCategory) {
+      return this._recordScore(eventId, category, points, countCategory);
+    }
+
+    _penalizeScore(eventId, category, points, countCategory) {
+      return this._recordScore(eventId, category, points, countCategory);
+    }
+
+    _finalizeLevelScore() {
+      const current = this.gameStatus.currentLevelScore;
+      if (!current) {
+        throw new Error('Cannot complete a level without an active scorecard.');
+      }
+
+      this._awardScore('level-completion', 'completionPoints', 500);
+      if (this.level.timeLimit !== null) {
+        const remainingRatio = Math.max(0, Math.min(1,
+          this.level.timeRemaining / this.level.timeLimit
+        ));
+        const timeBonus = Math.floor(remainingRatio * 1000);
+        this._awardScore('time-bonus', 'timeBonusPoints', timeBonus);
+      }
+
+      this._refreshTotalScore();
+      const summary = {
+        ...current,
+        totalScore: this.gameStatus.score,
+      };
+      this.gameStatus.completedLevelSummaries.push(summary);
+      this.gameStatus.lastLevelSummary = summary;
+      this.gameStatus.currentLevelScore = null;
+      this._refreshTotalScore();
     }
 
     /**
@@ -910,6 +1028,7 @@
             this._onSwitchActivated(switchObject);
           }
           this._updatePlayerCheckpoint(player);
+          this._collectPlayerItems(player);
           this._resolvePlayerHazards(player);
           if (this._checkFinish(player)) {
             break;
@@ -976,8 +1095,7 @@
     _onSwitchActivated(switchObject) {
       const switchNumber = this.level.switches.indexOf(switchObject) + 1;
       const isLastSwitch = this.level.activationCount === this.level.switches.length;
-      const levelKey = this.level.levelNumber === null ? 'training' : this.level.levelNumber;
-      this._awardScore(`level-${levelKey}:switch-${switchObject.id}`, 100);
+      this._awardScore(`switch-${switchObject.id}`, 'switchPoints', 100, 'switchesActivated');
       if (this.tutorial.guided) {
         this.tutorial.switchMechanicComplete = true;
       }
@@ -1077,13 +1195,28 @@
 
     _onCheckpointActivated(checkpoint) {
       const index = this.level.checkpoints.indexOf(checkpoint) + 1;
-      const levelKey = this.level.levelNumber === null ? 'training' : this.level.levelNumber;
-      this._awardScore(`level-${levelKey}:checkpoint-${checkpoint.id}`, 250);
+      this._awardScore(`checkpoint-${checkpoint.id}`, 'checkpointPoints', 250,
+        'checkpointsActivated');
       this.tutorial.toast = {
         title: `CHECKPOINT ${index} SAVED`,
         message: 'Respawn point updated. Keep moving.',
       };
       this.tutorial.toastTimer = 2.8;
+    }
+
+    _collectPlayerItems(player) {
+      for (const item of this.level.items || []) {
+        if (item.collected || !CollisionSystem.intersects(player, item)) {
+          continue;
+        }
+        item.collected = true;
+        this._awardScore(`item-${item.id}`, 'itemPoints', item.points, 'itemsCollected');
+        this.tutorial.toast = {
+          title: `ENERGY CELL +${item.points}`,
+          message: 'Optional pickup collected.',
+        };
+        this.tutorial.toastTimer = 2.2;
+      }
     }
 
     _resolvePlayerHazards(player) {
@@ -1100,10 +1233,16 @@
         return CollisionSystem.intersects(player, touchingBounds) ||
           (hazard.dangerous && player.isGrounded && player.groundPlatformId === hazard.id);
       });
-      if (touchedHazard && player.takeDamage(touchedHazard.damage || 1) &&
-          player.health === 0) {
-        player.recover();
-        this.level.resetDynamicStateForRespawn(this.players);
+      const damageAmount = touchedHazard && (touchedHazard.damage || 1);
+      if (touchedHazard && player.takeDamage(damageAmount)) {
+        const eventId = this.gameStatus.scoreEventSequence;
+        this.gameStatus.scoreEventSequence += 1;
+        this._penalizeScore(`damage-${eventId}`, 'damagePenalty', 75 * damageAmount, 'damageCount');
+        if (player.health === 0) {
+          this._penalizeScore(`death-${eventId}`, 'deathPenalty', 250, 'deathCount');
+          player.recover();
+          this.level.resetDynamicStateForRespawn(this.players);
+        }
       }
     }
 
@@ -1115,8 +1254,7 @@
         return false;
       }
       this.level.completed = true;
-      const levelKey = this.level.levelNumber === null ? 'training' : this.level.levelNumber;
-      this._awardScore(`level-${levelKey}:complete`, 500);
+      this._finalizeLevelScore();
       this.pressedKeys.clear();
       this.transitionTo(this.level.levelNumber === 4
         ? CONFIG.STATES.VICTORY
@@ -1125,9 +1263,18 @@
     }
 
     _startTimedLevel(levelNumber) {
+      const replayingFinalLevel = this.state === CONFIG.STATES.VICTORY && levelNumber === 4;
+      if (replayingFinalLevel) {
+        this.gameStatus.completedLevelSummaries =
+          this.gameStatus.completedLevelSummaries.filter((summary) => summary.levelNumber !== 4);
+        this.gameStatus.lastLevelSummary =
+          this.gameStatus.completedLevelSummaries[this.gameStatus.completedLevelSummaries.length - 1] || null;
+        this._refreshTotalScore();
+      }
       this.level = createTimedLevel(levelNumber);
       this.scene = this.level;
       this.scene.players = this.players;
+      this._beginLevelScoring();
       this._resetPlayersForLevel([70, 125], levelNumber);
       this.tutorial = this._createTutorial(false);
       this.scene.tutorial = this.tutorial;
@@ -1173,13 +1320,19 @@
       this._prepareTrainingLevel();
       if (resetScore !== false) {
         this.gameStatus.score = 0;
+        this.gameStatus.completedLevelSummaries = [];
+        this.gameStatus.lastLevelSummary = null;
         this.gameStatus.awardedScoreEvents.clear();
       }
+      this._beginLevelScoring();
       this.transitionTo(CONFIG.STATES.PLAYING);
     }
 
     _returnToMainMenu() {
       this._prepareTrainingLevel();
+      this.gameStatus.currentLevelScore = null;
+      this.gameStatus.awardedScoreEvents.clear();
+      this._refreshTotalScore();
       this.transitionTo(CONFIG.STATES.MAIN_MENU);
     }
 

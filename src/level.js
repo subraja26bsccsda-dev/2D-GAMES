@@ -446,6 +446,7 @@
       switchPuzzle,
       hazards,
       checkpoints,
+      items,
       finishGate,
       timeLimit,
       instructions,
@@ -470,6 +471,25 @@
           throw new Error(`Checkpoint "${checkpoint.id}" requires valid bounds and spawn position.`);
         }
         checkpoint.activated = Boolean(checkpoint.activated);
+      }
+      this.items = (items || []).map((item) => ({
+        ...item,
+        points: item.points === undefined ? 150 : item.points,
+        collected: Boolean(item.collected),
+      }));
+      const itemIds = new Set();
+      for (const item of this.items) {
+        if (typeof item.id !== 'string' ||
+            item.id.trim() === '' ||
+            itemIds.has(item.id) ||
+            ![item.x, item.y, item.width, item.height, item.points].every(Number.isFinite) ||
+            item.width <= 0 ||
+            item.height <= 0 ||
+            !Number.isInteger(item.points) ||
+            item.points <= 0) {
+          throw new Error('Collectible items require unique ids, valid bounds, and positive integer points.');
+        }
+        itemIds.add(item.id);
       }
       this.obstacles = (obstacles || []).map((item) => ({ ...item }));
       this.walls = (walls || []).map((item) => ({ ...item }));

@@ -43,6 +43,11 @@
           this._drawHazard(ctx, hazard, elapsed);
         }
       }
+      for (const item of scene.items || []) {
+        if (!item.collected) {
+          this._drawCollectible(ctx, item, elapsed);
+        }
+      }
       for (const checkpoint of scene.checkpoints || []) {
         this._drawCheckpoint(ctx, checkpoint);
       }
@@ -53,7 +58,7 @@
       if (gameState === CONFIG.STATES.VICTORY) {
         this._drawVictoryOverlay(ctx, hudStatus);
       } else if (gameState === CONFIG.STATES.LEVEL_COMPLETE) {
-        this._drawCompletionOverlay(ctx, scene);
+        this._drawCompletionOverlay(ctx, scene, hudStatus);
       } else if (gameState === CONFIG.STATES.GAME_OVER) {
         this._drawFailureOverlay(ctx, scene);
       }
@@ -68,6 +73,27 @@
         geometry.enabled !== false ||
         (geometry.renderOpacity !== undefined && geometry.renderOpacity > 0)
       );
+    }
+
+    _drawCollectible(ctx, item, elapsed) {
+      const bob = Math.sin(elapsed * 3 + item.x) * 4;
+      ctx.save();
+      ctx.translate(item.x + item.width / 2, item.y + item.height / 2 + bob);
+      ctx.rotate(elapsed * 1.4);
+      ctx.shadowColor = '#ffd166';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#ffd166';
+      ctx.strokeStyle = '#fff2bd';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -item.height / 2);
+      ctx.lineTo(item.width / 2, 0);
+      ctx.lineTo(0, item.height / 2);
+      ctx.lineTo(-item.width / 2, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     _drawBackground(ctx, elapsed) {
@@ -545,6 +571,8 @@
       const checkpointsActivated = status
         ? status.checkpointsActivated
         : (scene.checkpoints || []).filter((checkpoint) => checkpoint.activated).length;
+      const itemsCollected = status ? status.itemsCollected : (scene.items || []).filter((item) => item.collected).length;
+      const itemTotal = status ? status.itemTotal : (scene.items || []).length;
       const players = status ? status.players : scene.players || [];
       ctx.save();
       ctx.textBaseline = 'middle';
@@ -570,7 +598,7 @@
       if (scene.switchPuzzle) {
         this._drawSwitchSequence(ctx, scene);
       }
-      this._drawObjectivePanel(ctx, status, switchesActivated, switchTotal,
+      this._drawObjectivePanel(ctx, status, switchesActivated, switchTotal, itemsCollected, itemTotal,
         checkpointsActivated, checkpointTotal);
 
       ctx.fillStyle = THEME.textMuted;
@@ -633,8 +661,8 @@
       ctx.restore();
     }
 
-    _drawObjectivePanel(ctx, status, switchesActivated, switchTotal,
-      checkpointsActivated, checkpointTotal) {
+    _drawObjectivePanel(ctx, status, switchesActivated, switchTotal, itemsCollected,
+      itemTotal, checkpointsActivated, checkpointTotal) {
       const { THEME } = CONFIG;
       const objective = status ? status.objective : 'Activate switches and reach the finish gate.';
       ctx.fillStyle = 'rgba(5, 10, 22, 0.82)';
@@ -654,7 +682,7 @@
         ? `${checkpointsActivated}/${checkpointTotal}`
         : '--';
       ctx.fillText(
-        `PROGRESS // SWITCHES ${switchesActivated}/${switchTotal}   CHECKPOINTS ${checkpointProgress}`,
+        `PROGRESS // SWITCHES ${switchesActivated}/${switchTotal}   ITEMS ${itemsCollected}/${itemTotal}   CHECKPOINTS ${checkpointProgress}`,
         42,
         213
       );
@@ -750,7 +778,7 @@
       ctx.restore();
     }
 
-    _drawCompletionOverlay(ctx, scene) {
+    _drawCompletionOverlay(ctx, scene, status) {
       const { WIDTH, HEIGHT, THEME } = CONFIG;
       ctx.save();
       ctx.fillStyle = 'rgba(3, 7, 17, 0.68)';
@@ -759,28 +787,37 @@
       ctx.strokeStyle = THEME.primaryCyan;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(WIDTH / 2 - 250, HEIGHT / 2 - 84, 500, 168, 12);
+      ctx.roundRect(WIDTH / 2 - 340, HEIGHT / 2 - 155, 680, 310, 12);
       ctx.fill();
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textPrimary;
-      ctx.font = '800 38px "Segoe UI", system-ui, sans-serif';
+      ctx.font = '800 32px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(scene.levelNumber
         ? `LEVEL ${scene.levelNumber} COMPLETE`
-        : 'TRAINING COMPLETE', WIDTH / 2, HEIGHT / 2 - 12);
+        : 'TRAINING COMPLETE', WIDTH / 2, HEIGHT / 2 - 116);
       ctx.fillStyle = THEME.primaryCyan;
-      ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('ALL SWITCHES ACTIVATED // EXIT REACHED', WIDTH / 2, HEIGHT / 2 + 28);
-      if (scene.levelNumber && scene.levelNumber < 4) {
-        ctx.fillText(`PRESS ENTER TO START LEVEL ${scene.levelNumber + 1}`, WIDTH / 2, HEIGHT / 2 + 54);
-      } else if (scene.levelNumber === 4) {
-        ctx.fillText('PRESS ENTER TO REPLAY LEVEL 4', WIDTH / 2, HEIGHT / 2 + 54);
-      } else {
-        ctx.fillText('PRESS ENTER TO START LEVEL 2', WIDTH / 2, HEIGHT / 2 + 54);
-      }
+      ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('ALL SWITCHES ACTIVATED // EXIT REACHED', WIDTH / 2, HEIGHT / 2 - 88);
+      this._drawScoreBreakdown(ctx, status && status.scoreSummary, WIDTH / 2, HEIGHT / 2 - 52);
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(
+        `LEVEL SCORE // ${String(status && status.scoreSummary ? status.scoreSummary.finalScore : 0).padStart(5, '0')}`,
+        WIDTH / 2,
+        HEIGHT / 2 + 52
+      );
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`TOTAL SCORE // ${String(status ? status.score : 0).padStart(5, '0')}`,
+        WIDTH / 2, HEIGHT / 2 + 76);
+      ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(scene.levelNumber && scene.levelNumber < 4
+        ? `PRESS ENTER TO START LEVEL ${scene.levelNumber + 1}`
+        : 'PRESS ENTER TO START LEVEL 2', WIDTH / 2, HEIGHT / 2 + 112);
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 73);
+      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 132);
       ctx.restore();
     }
 
@@ -793,25 +830,67 @@
       ctx.strokeStyle = THEME.primaryCyan;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(WIDTH / 2 - 250, HEIGHT / 2 - 96, 500, 192, 12);
+      ctx.roundRect(WIDTH / 2 - 340, HEIGHT / 2 - 155, 680, 310, 12);
       ctx.fill();
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textPrimary;
-      ctx.font = '800 38px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('VICTORY', WIDTH / 2, HEIGHT / 2 - 38);
+      ctx.font = '800 32px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('VICTORY', WIDTH / 2, HEIGHT / 2 - 116);
       ctx.fillStyle = THEME.primaryCyan;
-      ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('ALL FOUR LEVELS COMPLETE', WIDTH / 2, HEIGHT / 2);
-      ctx.fillText(`FINAL SCORE // ${String(status ? status.score : 0).padStart(5, '0')}`,
-        WIDTH / 2, HEIGHT / 2 + 30);
+      ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('ALL FOUR LEVELS COMPLETE', WIDTH / 2, HEIGHT / 2 - 88);
+      this._drawScoreBreakdown(ctx, status && status.scoreSummary, WIDTH / 2, HEIGHT / 2 - 52);
       ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(
+        `LEVEL 4 SCORE // ${String(status && status.scoreSummary ? status.scoreSummary.finalScore : 0).padStart(5, '0')}`,
+        WIDTH / 2,
+        HEIGHT / 2 + 52
+      );
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`FINAL SCORE // ${String(status ? status.score : 0).padStart(5, '0')}`,
+        WIDTH / 2, HEIGHT / 2 + 76);
       ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS ENTER TO REPLAY LEVEL 4', WIDTH / 2, HEIGHT / 2 + 58);
+      ctx.fillText('PRESS ENTER TO REPLAY LEVEL 4', WIDTH / 2, HEIGHT / 2 + 112);
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 78);
+      ctx.fillText('PRESS M FOR MAIN MENU', WIDTH / 2, HEIGHT / 2 + 132);
       ctx.restore();
+    }
+
+    _drawScoreBreakdown(ctx, summary, centerX, topY) {
+      const { THEME } = CONFIG;
+      const score = summary || {};
+      const rows = [
+        [
+          `SWITCHES +${score.switchPoints || 0} (${score.switchesActivated || 0})`,
+          `ITEMS +${score.itemPoints || 0} (${score.itemsCollected || 0})`,
+        ],
+        [
+          `CHECKPOINTS +${score.checkpointPoints || 0} (${score.checkpointsActivated || 0})`,
+          `TIME BONUS +${score.timeBonusPoints || 0}`,
+        ],
+        [
+          `COMPLETION +${score.completionPoints || 0}`,
+          `DAMAGE -${score.damagePenalty || 0} (${score.damageCount || 0})`,
+        ],
+        [
+          `DEATHS -${score.deathPenalty || 0} (${score.deathCount || 0})`,
+          '',
+        ],
+      ];
+      ctx.textAlign = 'left';
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+      rows.forEach((row, index) => {
+        const y = topY + index * 22;
+        ctx.fillText(row[0], centerX - 280, y);
+        if (row[1]) {
+          ctx.fillText(row[1], centerX + 30, y);
+        }
+      });
     }
 
     _drawFailureOverlay(ctx, scene) {
