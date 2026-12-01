@@ -621,12 +621,30 @@
     }
 
     _updatePlayerCheckpoint(player) {
-      for (const checkpoint of this.level.checkpoints) {
-        if (CollisionSystem.intersects(player, checkpoint)) {
-          player.setCheckpoint(checkpoint);
+      const checkpoints = this.level.checkpoints;
+      const currentIndex = checkpoints.findIndex((checkpoint) =>
+        checkpoint.id === player.checkpointId
+      );
+      for (let index = 0; index < checkpoints.length; index += 1) {
+        const checkpoint = checkpoints[index];
+        if (index <= currentIndex || !CollisionSystem.intersects(player, checkpoint)) {
+          continue;
+        }
+        player.setCheckpoint(checkpoint);
+        if (!checkpoint.activated) {
           checkpoint.activated = true;
+          this._onCheckpointActivated(checkpoint);
         }
       }
+    }
+
+    _onCheckpointActivated(checkpoint) {
+      const index = this.level.checkpoints.indexOf(checkpoint) + 1;
+      this.tutorial.toast = {
+        title: `CHECKPOINT ${index} SAVED`,
+        message: 'Respawn point updated. Keep moving.',
+      };
+      this.tutorial.toastTimer = 2.8;
     }
 
     _resolvePlayerHazards(player) {
@@ -646,6 +664,7 @@
       if (touchedHazard && player.takeDamage(touchedHazard.damage || 1) &&
           player.health === 0) {
         player.recover();
+        this.level.resetDynamicStateForRespawn(this.players);
       }
     }
 

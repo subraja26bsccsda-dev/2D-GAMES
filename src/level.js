@@ -90,6 +90,28 @@
       this.disable();
     }
 
+    resetForRespawn() {
+      if (this.destroyed) {
+        return;
+      }
+      if (this.type === 'moving' && this.path) {
+        this.x = this.path[0].x;
+        this.y = this.path[0].y;
+        this.pathIndex = 0;
+        this.pathDirection = 1;
+      }
+      if (this.type === 'disappearing') {
+        if (this.respawnTimer !== null) {
+          this.enabled = true;
+          this.renderOpacity = 1;
+        }
+        this.disappearTimer = null;
+        this.respawnTimer = null;
+      }
+      this.dx = 0;
+      this.dy = 0;
+    }
+
     onPlayerLand() {
       if (this.type === 'disappearing' && this.disappearTimer === null) {
         this.disappearTimer = this.disappearDelay;
@@ -247,6 +269,42 @@
     destroy() {
       this.disable();
       this.destroyed = true;
+    }
+
+    resetForRespawn(players) {
+      if (this.destroyed) {
+        return;
+      }
+      if (this.path) {
+        this.x = this.path[0].x;
+        this.y = this.path[0].y;
+        this.pathIndex = 0;
+        this.pathDirection = 1;
+      }
+      this.cycleElapsed = 0;
+      this.pendingActivation = false;
+      this.activationDelayRemaining = 0;
+      this.spawnProtection = true;
+      this.active = this.enabled &&
+        (!this.cycle || this._getCyclePhase() < this.cycle.activeDuration);
+      this.warning = false;
+      if (this.cycle && this.enabled) {
+        const phase = this._getCyclePhase();
+        const period = this.cycle.activeDuration + this.cycle.inactiveDuration;
+        const timeToChange = this.active
+          ? this.cycle.activeDuration - phase
+          : period - phase;
+        this.warning = timeToChange <= this.warningDuration;
+      }
+      if (this.active && this._overlapsPlayers(players || [])) {
+        this.active = false;
+        this.pendingActivation = true;
+        this.activationDelayRemaining = Math.max(this.warningDuration, 0.6);
+        this.warning = true;
+        this.spawnProtection = false;
+      }
+      this.dx = 0;
+      this.dy = 0;
     }
 
     requestActivation(delay) {
@@ -486,6 +544,15 @@
         }
       }
       return active;
+    }
+
+    resetDynamicStateForRespawn(players) {
+      for (const platform of this.platforms) {
+        platform.resetForRespawn();
+      }
+      for (const hazard of this.hazards) {
+        hazard.resetForRespawn(players || []);
+      }
     }
 
     /**
