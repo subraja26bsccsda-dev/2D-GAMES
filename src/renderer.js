@@ -35,6 +35,9 @@
           this._drawWall(ctx, wall);
         }
       }
+      if (scene.finishGate) {
+        this._drawFinishGate(ctx, scene.finishGate, scene.activationCount, scene.switches.length);
+      }
       for (const hazard of scene.hazards || []) {
         if (hazard.enabled) {
           this._drawHazard(ctx, hazard);
@@ -47,6 +50,9 @@
         this._drawPlayer(ctx, player);
       }
       this._drawHud(ctx, scene);
+      if (scene.completed) {
+        this._drawCompletionOverlay(ctx);
+      }
       if (paused) {
         this._drawPauseOverlay(ctx);
       }
@@ -190,6 +196,38 @@
       ctx.restore();
     }
 
+    _drawFinishGate(ctx, gate, activationCount, switchCount) {
+      const open = activationCount >= switchCount;
+      const accent = open ? CONFIG.THEME.primaryCyan : CONFIG.THEME.secondaryMagenta;
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.fillStyle = accent;
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = open ? 16 : 10;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(gate.x, gate.y, gate.width, gate.height);
+      ctx.textAlign = 'center';
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(open ? 'EXIT OPEN' : 'FINISH', gate.x + gate.width / 2, gate.y - 10);
+      if (open) {
+        ctx.beginPath();
+        ctx.moveTo(gate.x + gate.width / 2 - 12, gate.y + gate.height / 2);
+        ctx.lineTo(gate.x + gate.width / 2 + 8, gate.y + gate.height / 2);
+        ctx.lineTo(gate.x + gate.width / 2 + 1, gate.y + gate.height / 2 - 8);
+        ctx.moveTo(gate.x + gate.width / 2 + 8, gate.y + gate.height / 2);
+        ctx.lineTo(gate.x + gate.width / 2 + 1, gate.y + gate.height / 2 + 8);
+        ctx.stroke();
+      } else {
+        for (let x = gate.x + 12; x < gate.x + gate.width; x += 16) {
+          ctx.beginPath();
+          ctx.moveTo(x, gate.y + 3);
+          ctx.lineTo(x, gate.y + gate.height - 3);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     _drawSwitch(ctx, switchObject, elapsed) {
       const accent = switchObject.activated
         ? CONFIG.THEME.primaryCyan
@@ -207,6 +245,13 @@
       ctx.stroke();
       ctx.fillStyle = accent;
       ctx.fillRect(switchObject.x + 8, switchObject.y + switchObject.height / 2 - 2, switchObject.width - 16, 4);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#eef6ff';
+      ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(switchObject.label || '', switchObject.x + switchObject.width / 2, switchObject.y - 5);
+      ctx.textBaseline = 'alphabetic';
       if (switchObject.activationFlash > 0) {
         ctx.globalAlpha = switchObject.activationFlash / 0.6;
         ctx.lineWidth = 2;
@@ -451,16 +496,37 @@
       ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('SWITCH RUNNER // LIVE ARENA', 42, 47);
+      ctx.fillText('SWITCH RUNNER // TRAINING', 42, 47);
+
+      ctx.fillStyle = 'rgba(5, 10, 22, 0.78)';
+      ctx.fillRect(28, 80, 650, 54);
+      ctx.strokeStyle = THEME.panelBorder;
+      ctx.strokeRect(28, 80, 650, 54);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(scene.instructions || 'MOVE: A/D OR ARROWS  |  JUMP: SPACE', 42, 101);
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('Each switch reveals a platform behind you.', 42, 120);
 
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText('ESC  //  RETURN TO TITLE', WIDTH - 32, 48);
+      ctx.fillText('ESC  //  PAUSE', WIDTH - 32, 48);
       ctx.fillStyle = THEME.primaryCyan;
       ctx.textAlign = 'right';
       ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`SWITCHES // ${scene.activationCount || 0}`, WIDTH - 32, 82);
+      ctx.fillText(`SWITCHES // ${scene.activationCount || 0}/${scene.switches.length}`, WIDTH - 32, 82);
+      ctx.fillStyle = scene.activationCount >= scene.switches.length
+        ? THEME.primaryCyan
+        : THEME.textMuted;
+      ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(
+        scene.activationCount >= scene.switches.length ? 'GATE OPEN // REACH EXIT' : 'ACTIVATE ALL SWITCHES',
+        WIDTH - 32,
+        101
+      );
       const players = scene.players || [];
       for (let index = 0; index < players.length; index += 1) {
         const player = players[index];
@@ -470,13 +536,35 @@
         ctx.fillText(
           `${index === 0 ? 'CYAN' : 'MAGENTA'} HP ${player.health}/${player.maxHealth}`,
           WIDTH - 32,
-          106 + index * 20
+          124 + index * 20
         );
       }
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.textMuted;
       ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
       ctx.fillText('MOVE: A / LEFT ARROW, D / RIGHT ARROW     JUMP: SPACE     PAUSE: ESC', WIDTH / 2, 690);
+      ctx.restore();
+    }
+
+    _drawCompletionOverlay(ctx) {
+      const { WIDTH, HEIGHT, THEME } = CONFIG;
+      ctx.save();
+      ctx.fillStyle = 'rgba(3, 7, 17, 0.68)';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.fillStyle = THEME.panelBg;
+      ctx.strokeStyle = THEME.primaryCyan;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - 250, HEIGHT / 2 - 84, 500, 168, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = THEME.textPrimary;
+      ctx.font = '800 38px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('TRAINING COMPLETE', WIDTH / 2, HEIGHT / 2 - 12);
+      ctx.fillStyle = THEME.primaryCyan;
+      ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('ALL SWITCHES ACTIVATED // EXIT REACHED', WIDTH / 2, HEIGHT / 2 + 28);
       ctx.restore();
     }
 

@@ -242,6 +242,8 @@
       switches,
       hazards,
       checkpoints,
+      instructions,
+      finishGate,
     }) {
       this.id = id;
       this.floor = floor;
@@ -270,12 +272,21 @@
         geometry.transform = null;
         geometry.transformFlash = 0;
       }
-      this.switches = (switches || []).map((item) => ({
+      this.switches = (switches || []).map((item, index) => ({
         ...item,
+        label: item.label || String(index + 1),
         activated: Boolean(item.activated),
         targets: item.targets || [],
       }));
       this.activationCount = this.switches.filter((item) => item.activated).length;
+      this.instructions = instructions || '';
+      this.finishGate = finishGate ? { ...finishGate } : null;
+      if (this.finishGate &&
+          ![this.finishGate.x, this.finishGate.y, this.finishGate.width, this.finishGate.height]
+            .every(Number.isFinite)) {
+        throw new Error('Finish gate requires valid bounds.');
+      }
+      this.completed = false;
     }
 
     update(dt, players) {
@@ -341,9 +352,15 @@
         const currentCenter = player.x + player.width / 2;
         const crossedRight = previousCenter <= triggerX && currentCenter > triggerX;
         const crossedLeft = previousCenter >= triggerX && currentCenter < triggerX;
+        const triggerY = switchObject.triggerY === undefined
+          ? switchObject.y
+          : switchObject.triggerY;
+        const triggerHeight = switchObject.triggerHeight === undefined
+          ? switchObject.height
+          : switchObject.triggerHeight;
         const intersectsVertically =
-          player.y < switchObject.y + switchObject.height &&
-          player.y + player.height > switchObject.y;
+          player.y < triggerY + triggerHeight &&
+          player.y + player.height > triggerY;
 
         if ((crossedRight || crossedLeft) && intersectsVertically) {
           switchObject.activated = true;

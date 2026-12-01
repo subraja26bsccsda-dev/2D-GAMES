@@ -13,167 +13,116 @@
   } = SwitchRunner;
 
   const createDemoLevel = () => new LevelLayout({
-    id: 'neon-run',
+    id: 'switch-runner-training',
     floor: Object.freeze({ x: 0, y: 593, width: CONFIG.WIDTH, height: CONFIG.HEIGHT - 593 }),
+    instructions: 'MOVE: A / D OR ARROWS   JUMP: SPACE   RUN PAST 3 SWITCHES TO OPEN THE GATE',
     switches: [
       {
-        id: 'cyan-switch',
-        x: 530,
+        id: 'training-switch-1',
+        label: '1',
+        x: 325,
         y: 570,
-        width: 66,
+        width: 62,
         height: 18,
+        triggerY: 350,
+        triggerHeight: 243,
         color: CONFIG.THEME.primaryCyan,
         targets: [{
           type: 'stage',
-          id: 'cyan-rear-ledge',
+          id: 'trail-platform-1',
           action: 'enable',
-          duration: 1.1,
-          transform: { x: 420, y: 520, rotation: -0.08 },
+          duration: 0.55,
+          transform: { x: 205, y: 485 },
         }],
       },
       {
-        id: 'magenta-switch',
-        x: 685,
+        id: 'training-switch-2',
+        label: '2',
+        x: 635,
         y: 570,
-        width: 66,
+        width: 62,
         height: 18,
+        triggerY: 350,
+        triggerHeight: 243,
         color: CONFIG.THEME.secondaryMagenta,
         targets: [{
-          type: 'wall',
-          id: 'magenta-rear-wall',
+          type: 'stage',
+          id: 'trail-platform-2',
           action: 'enable',
-          duration: 0.8,
-          transform: { x: 640, y: 518, rotation: 0.035 },
+          duration: 0.55,
+          transform: { x: 535, y: 485 },
+        }],
+      },
+      {
+        id: 'training-switch-3',
+        label: '3',
+        x: 945,
+        y: 570,
+        width: 62,
+        height: 18,
+        triggerY: 350,
+        triggerHeight: 243,
+        color: '#ffb347',
+        targets: [{
+          type: 'stage',
+          id: 'trail-platform-3',
+          action: 'enable',
+          duration: 0.55,
+          transform: { x: 845, y: 485 },
+        }, {
+          type: 'wall',
+          id: 'finish-gate-wall',
+          action: 'disable',
+          duration: 0.55,
         }],
       },
     ],
-    obstacles: [
-      Object.freeze({
-        x: 850,
-        y: 522,
-        width: 48,
-        height: 70,
-        color: '#ff5577',
-        damageOnContact: true,
-      }),
-      Object.freeze({
-        x: 1090,
-        y: 485,
-        width: 56,
-        height: 82,
-        color: '#ffb347',
-        damageOnContact: true,
-      }),
-    ],
-    walls: [
+    obstacles: [],
+    walls: [{
+      id: 'finish-gate-wall',
+      x: 1172,
+      y: 470,
+      width: 20,
+      height: 123,
+      color: CONFIG.THEME.secondaryMagenta,
+    }],
+    stageGeometry: [
       {
-        id: 'magenta-rear-wall',
-        x: 666,
-        y: 518,
-        width: 18,
-        height: 73,
+        id: 'trail-platform-1',
+        x: 205,
+        y: 485,
+        width: 105,
+        height: 16,
+        color: CONFIG.THEME.primaryCyan,
+        enabled: false,
+      },
+      {
+        id: 'trail-platform-2',
+        x: 535,
+        y: 485,
+        width: 105,
+        height: 16,
         color: CONFIG.THEME.secondaryMagenta,
         enabled: false,
       },
-    ],
-    stageGeometry: [
       {
-        id: 'cyan-rear-ledge',
-        x: 370,
-        y: 545,
-        width: 95,
+        id: 'trail-platform-3',
+        x: 845,
+        y: 485,
+        width: 105,
         height: 16,
-        color: CONFIG.THEME.primaryCyan,
+        color: '#ffb347',
         enabled: false,
       },
     ],
     platforms: [
-      { id: 'static-ledge', x: 410, y: 474, width: 150, height: 18, color: CONFIG.THEME.primaryCyan },
-      {
-        id: 'moving-lift',
-        type: 'moving',
-        x: 600,
-        y: 450,
-        width: 130,
-        height: 16,
-        color: '#76a8ff',
-        speed: 80,
-        path: [{ x: 600, y: 450 }, { x: 740, y: 400 }],
-      },
-      {
-        id: 'vanishing-ledge',
-        type: 'disappearing',
-        x: 765,
-        y: 460,
-        width: 100,
-        height: 16,
-        color: '#ffb347',
-        disappearDelay: 0.6,
-        respawnDelay: 2,
-      },
-      {
-        id: 'switch-bridge',
-        type: 'switch',
-        switchId: 'cyan-switch',
-        x: 620,
-        y: 390,
-        width: 170,
-        height: 18,
-        color: CONFIG.THEME.secondaryMagenta,
-      },
-      { id: 'high-ledge', x: 950, y: 440, width: 205, height: 18, color: CONFIG.THEME.secondaryMagenta },
-      {
-        id: 'volatile-ledge',
-        x: 1055,
-        y: 360,
-        width: 130,
-        height: 18,
-        color: '#ff5577',
-        dangerous: true,
-        damage: 1,
-      },
+      { id: 'jump-platform-1', x: 410, y: 485, width: 110, height: 16, color: CONFIG.THEME.primaryCyan },
+      { id: 'jump-platform-2', x: 720, y: 485, width: 110, height: 16, color: CONFIG.THEME.secondaryMagenta },
+      { id: 'jump-platform-3', x: 1040, y: 485, width: 110, height: 16, color: '#ffb347' },
     ],
-    hazards: [
-      {
-        id: 'floor-spikes',
-        type: 'spike',
-        x: 475,
-        y: 574,
-        width: 104,
-        height: 19,
-        color: '#ff5577',
-      },
-      {
-        id: 'patrol-drone',
-        type: 'moving',
-        x: 930,
-        y: 365,
-        width: 42,
-        height: 36,
-        color: '#ffb347',
-        speed: 115,
-        path: [{ x: 930, y: 365 }, { x: 1110, y: 365 }],
-      },
-      {
-        id: 'electric-barrier',
-        type: 'environmental',
-        x: 1170,
-        y: 504,
-        width: 42,
-        height: 89,
-        color: '#ff2e88',
-      },
-    ],
-    checkpoints: [
-      {
-        id: 'midpoint-checkpoint',
-        x: 805,
-        y: 548,
-        width: 28,
-        height: 45,
-        spawnX: 910,
-      },
-    ],
+    hazards: [],
+    checkpoints: [],
+    finishGate: { x: 1172, y: 470, width: 76, height: 123 },
   });
 
   /**
@@ -270,6 +219,9 @@
           }
           this._updatePlayerCheckpoint(player);
           this._resolvePlayerHazards(player);
+          if (this._checkFinish(player)) {
+            break;
+          }
         }
       }
     }
@@ -301,6 +253,19 @@
           player.health === 0) {
         player.recover();
       }
+    }
+
+    _checkFinish(player) {
+      const finishGate = this.level.finishGate;
+      if (!finishGate ||
+          this.level.activationCount < this.level.switches.length ||
+          !CollisionSystem.intersects(player, finishGate)) {
+        return false;
+      }
+      this.level.completed = true;
+      this.pressedKeys.clear();
+      this.state = CONFIG.STATES.COMPLETE;
+      return true;
     }
 
     /**

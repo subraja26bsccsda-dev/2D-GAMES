@@ -18,6 +18,7 @@
       TITLE: 'TITLE',
       READY: 'READY',
       PAUSED: 'PAUSED',
+      COMPLETE: 'COMPLETE',
     }),
     THEME: Object.freeze({
       bgTop: '#050814',
